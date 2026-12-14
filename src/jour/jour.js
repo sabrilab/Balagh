@@ -278,6 +278,9 @@
     const hiK = trackOn && it.kind === 'verse' && heard && heard.s === it.s && heard.a === it.a ? heard.k : -1;
     const hiN = it.kind === 'verse' ? versesOf(it.s).ar[it.a - 1].split(' ').filter((w) => !PAUSE_ONLY.test(w)).length : 0;
     const { name, size, lines, special } = sheet;
+    const sweep = Boolean(sr && target);
+    const hiNs = {};
+    if (sweep) for (const e of expected) if (e.a) hiNs[e.s + ':' + e.a] = e.k + 1;
     const top = 400, bottom = 1590, X1 = W - 70, BOXW = 940;
     const pitch = special ? Math.min(118, (bottom - top) / lines.length) : (bottom - top) / 15;
     let y = special ? (top + bottom) / 2 - (pitch * lines.length) / 2 + pitch / 2 : top + pitch / 2;
@@ -317,6 +320,28 @@
         for (let i = 0; i < n; i++) {
           const [glyph, s, a] = l.w[i];
           const inVerse = s === hiS && a === hiA;
+          if (sweep) {
+            // Balayage continu : la partie déjà récitée du mot se remplit d'or,
+            // de droite à gauche, et une lueur marque l'endroit où en est la voix.
+            const wi = glyphIndex.get(`${s}:${a}:${Math.min(l.ks[i], (hiNs[s + ':' + a] || 1) - 1)}`);
+            const done = wi === undefined ? 0 : Math.max(0, Math.min(1, cursor - wi));
+            const wd = l.widths[i];
+            g.fillStyle = done >= 1 && inVerse ? C.gold : C.ink;
+            g.fillText(glyph, x, y);
+            if (done > 0 && done < 1) {
+              const hx = x - wd * done;
+              g.save();
+              g.beginPath(); g.rect(hx, y - pitch, x - hx + 2, pitch * 2); g.clip();
+              g.fillStyle = '#FFE3A3'; g.shadowColor = 'rgba(255,214,130,.9)'; g.shadowBlur = 18;
+              g.fillText(glyph, x, y);
+              g.restore();
+              const halo = g.createRadialGradient(hx, y, 2, hx, y, pitch * 0.7);
+              halo.addColorStop(0, 'rgba(255,226,160,.45)'); halo.addColorStop(1, 'rgba(255,226,160,0)');
+              g.fillStyle = halo; g.fillRect(hx - pitch, y - pitch, pitch * 2, pitch * 2);
+            }
+            x -= l.widths[i] + gap;
+            continue;
+          }
           const isWord = inVerse && hiK >= 0 && Math.min(l.ks[i], hiN - 1) === hiK;
           g.fillStyle = isWord ? '#FFE3A3' : inVerse ? C.gold : C.ink;
           if (isWord) { g.shadowColor = 'rgba(255,214,130,.85)'; g.shadowBlur = 24; }
@@ -401,14 +426,14 @@
     g.fillText(HANDLE, W / 2, 1830);
   }
 
-  function loop(now) { draw(now); requestAnimationFrame(loop); }
+  function loop(now) { stepCursor(now); draw(now); requestAnimationFrame(loop); }
 
   /** Après un toucher, le suivi repart du début du verset affiché. */
   function syncPos() {
     const it = items[cur];
     if (!it || !expected.length) return;
     const j = expected.findIndex((e) => (it.kind === 'basmala' ? e.a === 0 && e.s === it.s : e.s === it.s && e.a === it.a));
-    if (j >= 0) pos = j;
+    if (j >= 0) { pos = j; target = j; cursor = j; heardAt = performance.now(); }
   }
 
   /* ------------------------------------------------ Suivi de la voix */
@@ -424,6 +449,19 @@
   let expected = [];            // mots attendus de la page, dans l'ordre
   let pos = 0;                  // index du prochain mot attendu (confirmé)
   let sr = null;
+  // Curseur de lecture continu, en « mots » : 3,4 = 40 % du quatrième mot.
+  // Il glisse vers le dernier mot entendu, et un peu au-delà selon la
+  // cadence, parce que la reconnaissance arrive avec un temps de retard.
+  let target = 0, heardAt = 0, pace = 1.2, cursor = 0, lastT = 0;
+  let glyphIndex = new Map();     // "s:a:k" -> rang du mot dans la page
+
+  function stepCursor(now) {
+    const dt = Math.min(0.1, (now - (lastT || now)) / 1000); lastT = now;
+    if (!sr || !target) return;
+    const ahead = Math.min(0.9, pace * (now - heardAt) / 1000);
+    const goal = Math.min(expected.length, target + ahead);
+    if (goal > cursor) cursor += (goal - cursor) * (1 - Math.exp(-dt / 0.22));
+  }
 
   const norm = (w) => w
     .replace(/[ً-ٰٟۖ-ۭـ]/g, '')
@@ -455,7 +493,9 @@
           .forEach((w, k) => expected.push({ s: it.s, a: it.a, k, n: norm(w) }));
       }
     }
-    pos = 0; heard = null;
+    pos = 0; heard = null; target = 0; cursor = 0; pace = 1.2;
+    glyphIndex = new Map();
+    expected.forEach((e, i) => glyphIndex.set(`${e.s}:${e.a}:${e.k}`, i));
   }
 
   /** Avance à partir de `from` avec les mots entendus ; renvoie la nouvelle position. */
@@ -478,6 +518,13 @@
     const e = expected[Math.max(0, p - 1)];
     if (!e || p === 0) return;
     heard = { s: e.s, a: e.a, k: e.k };
+    const now = performance.now();
+    if (p > target) {
+      // Cadence de récitation, en mots par seconde, lissée.
+      const dt = (now - heardAt) / 1000;
+      if (target > 0 && dt > 0.05 && dt < 8) pace = Math.min(3, Math.max(0.4, pace * 0.7 + ((p - target) / dt) * 0.3));
+      target = p; heardAt = now;
+    }
     const idx = items.findIndex((it) => (e.a === 0 ? it.kind === 'basmala' && it.s === e.s : it.kind === 'verse' && it.s === e.s && it.a === e.a));
     if (idx > 0 && idx !== cur) go(idx);
   }
