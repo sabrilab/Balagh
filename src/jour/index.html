@@ -16,6 +16,8 @@
 </head>
 <body>
 <canvas class="amb" id="amb" width="27" height="48" aria-hidden="true"></canvas>
+<!-- La scène en vol, en plein écran : l'interface se pose par-dessus. -->
+<canvas class="scene" id="scene" aria-label="La scène en vol"></canvas>
 <div class="app">
   <section class="stage">
     <canvas id="cv" width="1080" height="1920" aria-label="Aperçu de la vidéo"></canvas>
@@ -23,84 +25,78 @@
     <div class="tapzone" id="tap" hidden>Touchez pour le verset suivant</div>
   </section>
 
-  <aside class="panel">
-    <header class="hd glass">
+  <!-- En haut : la page du jour -->
+  <header class="hd glass">
+    <button type="button" class="round" id="prev" aria-label="Page précédente">‹</button>
+    <div class="ttl">
       <p class="kick" id="kick">Une page par jour avant Ramadan</p>
-      <div class="pagepick">
-        <button type="button" class="round" id="prev" aria-label="Page précédente">‹</button>
-        <div>
-          <h1 id="title">Page —</h1>
-          <p class="sub" id="sub"></p>
-        </div>
-        <button type="button" class="round" id="next" aria-label="Page suivante">›</button>
-      </div>
-      <div class="strip" id="strip" aria-label="Progression"></div>
-    </header>
-
-    <!-- Avant l'enregistrement -->
-    <div class="step glass" id="s-ready">
-      <div class="seg three" role="group" aria-label="Affichage">
-        <button type="button" data-mode="page" aria-pressed="true">Page</button>
-        <button type="button" data-mode="vol" aria-pressed="false">En vol</button>
-        <button type="button" data-mode="verset" aria-pressed="false">Verset</button>
-      </div>
-      <div class="volopt" id="volopt" hidden>
-        <div class="vpick">
-          <span>Trajectoire</span>
-          <button type="button" class="round" id="vprev" aria-label="Trajectoire précédente">‹</button>
-          <b id="vnum">auto</b>
-          <button type="button" class="round" id="vnext" aria-label="Trajectoire suivante">›</button>
-        </div>
-        <label class="chk"><input type="checkbox" id="vline" checked> Fil de lumière sous le verset</label>
-      </div>
-      <p class="hint" id="hint"></p>
-      <label class="chk" id="trackl"><input type="checkbox" id="track" checked> Suivre ma voix et surligner le mot récité</label>
-      <button type="button" class="rec" id="go"><span class="dot"></span>Enregistrer la page</button>
-      <p class="err" id="err" hidden></p>
+      <h1 id="title">Page —</h1>
+      <p class="sub" id="sub"></p>
     </div>
+    <button type="button" class="round" id="next" aria-label="Page suivante">›</button>
+  </header>
 
-    <!-- Pendant -->
-    <div class="step glass" id="s-rec" hidden>
-      <div class="timer"><span class="live"></span><span id="clock">0:00</span></div>
-      <p class="verse-pos" id="vpos"></p>
-      <div class="ctl">
-        <button type="button" class="ghost" id="back">Verset précédent</button>
-        <button type="button" class="big" id="adv">Verset suivant</button>
-      </div>
-      <button type="button" class="stop" id="stop">Terminer</button>
+  <!-- Avant l'enregistrement : un bouton, et la bibliothèque de styles -->
+  <div class="dock" id="s-ready">
+    <p class="err glass" id="err" hidden></p>
+    <div class="bar glass">
+      <button type="button" class="pill" id="styles"><span class="sw"></span>Styles</button>
+      <button type="button" class="recbtn" id="go" aria-label="Enregistrer la page"><span></span></button>
+      <button type="button" class="pill" id="opts">Réglages</button>
     </div>
+  </div>
 
-    <!-- Après -->
-    <div class="step glass" id="s-done" hidden>
-      <div class="seg two" id="vers" role="group" aria-label="Version">
-        <button type="button" data-ver="page" aria-pressed="true">Page</button>
-        <button type="button" data-ver="relief" aria-pressed="false">Relief 3D</button>
-      </div>
-      <video id="vid" playsinline controls></video>
-      <div class="relief" id="rbox" hidden>
-        <p id="rmsg">La version en relief se fabrique : elle rejoue ta récitation, en temps réel.</p>
-        <div class="bar"><i id="rbar"></i></div>
-        <button type="button" class="ghost" id="rgo" hidden>Fabriquer la version relief</button>
-      </div>
-      <label class="lbl" for="cap">Légende</label>
-      <textarea id="cap" rows="3"></textarea>
-      <div class="ctl">
-        <button type="button" class="big" id="send">Envoyer</button>
-        <button type="button" class="ghost" id="share">Partager ou enregistrer</button>
-      </div>
-      <p class="status" id="status" role="status"></p>
-      <button type="button" class="link" id="redo">Recommencer</button>
+  <!-- Pendant -->
+  <div class="dock" id="s-rec" hidden>
+    <p class="verse-pos glass" id="vpos"></p>
+    <div class="bar glass">
+      <button type="button" class="pill" id="back">‹ Verset</button>
+      <button type="button" class="recbtn on" id="stop" aria-label="Terminer"><span></span></button>
+      <button type="button" class="pill" id="adv">Verset ›</button>
     </div>
+    <div class="timer"><span class="live"></span><span id="clock">0:00</span></div>
+  </div>
 
-    <footer class="ft">
-      <button type="button" class="link" id="opts">Réglages d'envoi</button>
-    </footer>
+  <!-- Après -->
+  <aside class="sheet glass" id="s-done" hidden>
+    <div class="seg two" id="vers" role="group" aria-label="Version">
+      <button type="button" data-ver="page" aria-pressed="true">Page</button>
+      <button type="button" data-ver="relief" aria-pressed="false">Relief 3D</button>
+    </div>
+    <video id="vid" playsinline controls></video>
+    <div class="relief" id="rbox" hidden>
+      <p id="rmsg">La version en relief se fabrique : elle rejoue ta récitation, en temps réel.</p>
+      <div class="bar"><i id="rbar"></i></div>
+      <button type="button" class="ghost" id="rgo" hidden>Fabriquer la version relief</button>
+    </div>
+    <label class="lbl" for="cap">Légende</label>
+    <textarea id="cap" rows="3"></textarea>
+    <div class="ctl">
+      <button type="button" class="big" id="send">Envoyer</button>
+      <button type="button" class="ghost" id="share">Partager ou enregistrer</button>
+    </div>
+    <p class="status" id="status" role="status"></p>
+    <button type="button" class="link" id="redo">Recommencer</button>
   </aside>
 </div>
 
+<!-- Bibliothèque de styles -->
+<dialog id="lib" class="lib">
+  <div class="libhd">
+    <h2>Styles</h2>
+    <button type="button" class="round" id="libx" aria-label="Fermer">×</button>
+  </div>
+  <div class="libgrid" id="libgrid"></div>
+  <h3>Options</h3>
+  <label class="chk" id="trackl"><input type="checkbox" id="track" checked> Suivre ma voix et surligner le mot récité</label>
+  <label class="chk"><input type="checkbox" id="vline" checked> Fil de lumière sous le verset</label>
+  <p class="hint" id="hint"></p>
+  <div class="strip" id="strip" aria-label="Progression"></div>
+</dialog>
+
 <dialog id="dlg">
   <form method="dialog" id="dlgform">
-    <h2>Réglages d'envoi</h2>
+    <h2>Réglages</h2>
     <p id="cfg"></p>
     <label class="lbl" for="code">Code d'accès</label>
     <input id="code" type="password" autocomplete="current-password" inputmode="text">

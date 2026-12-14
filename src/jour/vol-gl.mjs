@@ -94,8 +94,8 @@ export function createVerseGL(tex) {
         // Un trait cylindrique : le biseau, en quart de cercle, part du contour
         // même de la lettre (décalage négatif) et monte jusqu'à son axe ; presque
         // pas de flanc droit. La lettre garde son dessin, mais en tube arrondi.
-        depth: 0.006 * em, curveSegments: 6, steps: 1,
-        bevelEnabled: true, bevelThickness: 0.026 * em, bevelSize: 0.017 * em, bevelOffset: -0.017 * em, bevelSegments: 7,
+        depth: 0.022 * em, curveSegments: 9, steps: 1,
+        bevelEnabled: true, bevelThickness: 0.032 * em, bevelSize: 0.019 * em, bevelOffset: -0.015 * em, bevelSegments: 10,
       });
       g.translate(x, 0, 0); parts.push(g);
     }
@@ -109,10 +109,10 @@ export function createVerseGL(tex) {
     geo.computeVertexNormals();
     const u = { uSplit: { value: 1e9 }, uGlow: { value: 0 }, uDone: { value: 0 }, uT: { value: 0 }, uSeed: { value: (i * 2.399) % 10 } };
     const mat = new THREE.MeshPhysicalMaterial({
-      color: 0xe7ddc8, roughness: 0.62, metalness: 0.0,
+      color: 0xe7ddc8, roughness: 0.5, metalness: 0.0,
       sheen: 0.6, sheenRoughness: 0.5, sheenColor: new THREE.Color(0xfff1d6),
       clearcoat: 0.18, clearcoatRoughness: 0.55,
-      bumpMap: grain, bumpScale: 1.1,
+      bumpMap: grain, bumpScale: 0.45,
     });
     mat.userData.u = u;
     mat.onBeforeCompile = (sh) => {
@@ -121,8 +121,8 @@ export function createVerseGL(tex) {
         .replace('#include <begin_vertex>', `#include <begin_vertex>
   vLX = position.x;
   // Pâte modelée : de lentes bosses qui respirent, jamais deux mots pareils.
-  float lump = sin(position.x * 0.0061 + uSeed) * sin(position.y * 0.0083 - uSeed * 1.3) + 0.5 * sin(position.x * 0.017 + position.y * 0.013 + uT * 0.7 + uSeed);
-  transformed += normal * lump * 4.0;
+  float lump = sin(position.x * 0.0061 + uSeed) * sin(position.y * 0.0083 - uSeed * 1.3);
+  transformed += normal * lump * 1.5;
   transformed.z += sin(position.x * 0.0021 + uSeed) * 22.0;`);
       sh.fragmentShader = 'uniform float uSplit; uniform float uGlow; uniform float uDone; varying float vLX;\n' + sh.fragmentShader
         .replace('#include <color_fragment>', `#include <color_fragment>
@@ -136,6 +136,9 @@ export function createVerseGL(tex) {
     mat.customProgramCacheKey = () => 'verse-clay';
     const mesh = new THREE.Mesh(geo, mat);
     mesh.matrixAutoUpdate = false;
+    // Le shader déplace les sommets : pas d'élimination hors champ, qui faisait
+    // parfois disparaître un mot au bord de l'image.
+    mesh.frustumCulled = false;
     scene.add(mesh);
     meshes[i] = { mesh, u, w: -x };
     return meshes[i];

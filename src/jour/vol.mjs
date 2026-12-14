@@ -291,7 +291,11 @@ export function createVol(tex) {
     const fwd = norm(sub(S.cam.L, S.cam.C));
     const right = norm(cross(fwd, S.cam.Up));
     const up = cross(right, fwd);
-    const f = H * 0.95;
+    // Cadre de la vidéo (9:16) dans l'image : tout le cadrage se règle sur lui,
+    // l'image peut être plus large (affichage plein écran).
+    const sf = st.safe || { x: 0, y: 0, w: W, h: H };
+    const SX = sf.x, SY = sf.y, SW = sf.w, SH = sf.h;
+    const f = SH * 0.95;
     const Cc = S.cam.C;
     const proj = (p) => { const d = sub(p, Cc); const z = dot(d, fwd); return [W / 2 + f * dot(d, right) / z, H / 2 - f * dot(d, up) / z, z]; };
 
@@ -313,15 +317,15 @@ export function createVol(tex) {
           x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]);
         }
       }
-      const want = [W / 2 - pr[0], H / PHI - pr[1]];
-      const M = W * 0.07;   // marge de sécurité sur les côtés
+      const want = [SX + SW / 2 - pr[0], SY + SH / PHI - pr[1]];
+      const M = SW * 0.07;   // marge de sécurité sur les côtés
       if (x1 > x0) {
         const span = x1 - x0;
         // Recentre juste assez pour que le groupe rentre entre les marges.
-        if (span < W - 2 * M) want[0] = Math.max(M - x0, Math.min(W - M - x1, want[0]));
-        else want[0] = W / 2 - (x0 + x1) / 2;
-        want[1] = Math.max(H * 0.14 - y0, Math.min(H * 0.8 - y1, want[1]));
-        const fill = Math.max(span / (W - 2 * M), (y1 - y0) / (H * 0.62));
+        if (span < SW - 2 * M) want[0] = Math.max(SX + M - x0, Math.min(SX + SW - M - x1, want[0]));
+        else want[0] = SX + SW / 2 - (x0 + x1) / 2;
+        want[1] = Math.max(SY + SH * 0.14 - y0, Math.min(SY + SH * 0.8 - y1, want[1]));
+        const fill = Math.max(span / (SW - 2 * M), (y1 - y0) / (SH * 0.62));
         // Le groupe occupe ~80 % de la largeur utile : ni coupé, ni minuscule.
         const goal = Math.max(0.8, Math.min(1.8, S.zoom * Math.max(0.9, Math.min(1.15, fill / 0.8))));
         S.zoom += (goal - S.zoom) * Math.min(1, dt * 1.2);
@@ -333,17 +337,17 @@ export function createVol(tex) {
 
     g.save();
     g.setTransform(1, 0, 0, 1, 0, 0);
-    if (!S.bg || S.bgH !== H) {
-      S.bg = g.createRadialGradient(W / 2, H / PHI, 10, W / 2, H / PHI, H * 0.95);
+    if (!S.bg || S.bgH !== H * 1e5 + W) {
+      S.bg = g.createRadialGradient(W / 2, SY + SH / PHI, 10, W / 2, SY + SH / PHI, Math.max(W, H) * 0.95);
       S.bg.addColorStop(0, '#060A16'); S.bg.addColorStop(0.6, '#03050C'); S.bg.addColorStop(1, '#010207');
-      S.bgH = H;
+      S.bgH = H * 1e5 + W;
     }
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
     g.fillStyle = S.bg; g.fillRect(0, 0, W, H);
 
     // Le ciel, à l'infini : il tourne avec la caméra, sans se rapprocher.
     g.globalCompositeOperation = 'lighter';
-    const u = H / 960;
+    const u = SH / 960;
     for (const s2 of S.sky) {
       const z = dot(s2.d, fwd);
       if (z < 0.05) continue;
@@ -431,10 +435,13 @@ export function createVol(tex) {
       let edge = 1;
       for (const e of [-0.55, 0.55]) {
         const q = proj(add(O, mul(F2.T, e * w.w)));
-        const x = q[0] + ox, y = q[1] + oy, m = W * 0.03;
-        const inside = Math.min(x - m, W - m - x, y - H * 0.1, H * 0.86 - y);
-        edge = Math.min(edge, q[2] < 0.35 ? 0 : smooth(inside / (W * 0.06)));
+        // Bords : ceux de la vidéo pendant l'enregistrement, ceux de l'écran sinon.
+        const bx = st.recording ? SX : 0, bw = st.recording ? SW : W;
+        const x = q[0] + ox, y = q[1] + oy, m = bw * 0.03;
+        const inside = Math.min(x - bx - m, bx + bw - m - x, y - SY - SH * 0.1, SY + SH * 0.86 - y);
+        edge = Math.min(edge, q[2] < 0.35 ? 0 : smooth(inside / (SW * 0.06)));
       }
+      if (i >= ci && i <= ci + 2) edge = Math.max(edge, 0.85);   // le mot lu et les suivants ne s'éteignent jamais
       if (edge <= 0.001) continue;
       list.push({ i, z: p0[2], O, F2, reveal, d, edge });
     }
@@ -476,10 +483,11 @@ export function createVol(tex) {
     }
 
     // Optique : vignettage doux et grain très fin.
-    if (!S.vig || S.vigH !== H) {
-      S.vig = g.createRadialGradient(W / 2, H * 0.52, H * 0.28, W / 2, H * 0.52, H * 0.78);
+    if (!S.vig || S.vigH !== H * 1e5 + W) {
+      const R = Math.hypot(W, H) / 2;
+      S.vig = g.createRadialGradient(W / 2, H * 0.52, R * 0.5, W / 2, H * 0.52, R * 1.05);
       S.vig.addColorStop(0, 'rgba(0,0,0,0)'); S.vig.addColorStop(1, 'rgba(0,0,0,0.55)');
-      S.vigH = H;
+      S.vigH = H * 1e5 + W;
     }
     g.globalAlpha = 1; g.fillStyle = S.vig; g.fillRect(0, 0, W, H);
     if (!GRAIN) {

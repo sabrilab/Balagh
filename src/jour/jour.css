@@ -23,7 +23,12 @@ body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
   background:radial-gradient(60% 50% at 85% 8%,rgba(210,172,98,.16),transparent 70%),radial-gradient(55% 45% at 10% 95%,rgba(70,110,210,.16),transparent 70%)}
 body::after{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;background:radial-gradient(120% 90% at 50% 40%,transparent 50%,rgba(0,0,0,.55))}
 
-.app{position:relative;z-index:1;display:grid;grid-template-columns:auto minmax(340px,1fr);gap:8px;height:100dvh;padding:calc(env(safe-area-inset-top) + 16px) calc(env(safe-area-inset-right) + 16px) calc(env(safe-area-inset-bottom) + 16px) calc(env(safe-area-inset-left) + 16px)}
+/* Mise en page : la scène occupe tout l'écran, l'interface flotte par-dessus. */
+.scene{position:fixed;inset:0;width:100vw;height:100dvh;z-index:0;display:none;background:#02040A}
+body.vol .scene{display:block}
+body.vol .amb{display:none}
+.app{position:fixed;inset:0;z-index:1;pointer-events:none;padding:calc(env(safe-area-inset-top) + 14px) calc(env(safe-area-inset-right) + 14px) calc(env(safe-area-inset-bottom) + 14px) calc(env(safe-area-inset-left) + 14px)}
+.app>*{pointer-events:auto}
 
 /* Plaque de verre */
 .glass{position:relative;background:var(--glass);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);border-radius:28px;
@@ -31,20 +36,65 @@ body::after{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;back
 .glass::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
   background:radial-gradient(120% 60% at 20% -10%,rgba(255,255,255,.14),transparent 55%),linear-gradient(115deg,transparent 40%,rgba(255,255,255,.05) 48%,transparent 56%);mix-blend-mode:screen}
 
-.stage{position:relative;display:flex;align-items:center;justify-content:center;padding:0 8px}
-.stage canvas{height:calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));width:auto;aspect-ratio:9/16;max-width:100%;border-radius:30px;display:block;
+/* Aperçu de la vidéo : au centre pour la page et le verset ; en vol, une
+   vignette discrète en bas à gauche (ce qui part vraiment dans la vidéo). */
+.stage{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.stage canvas{pointer-events:auto;height:calc(100dvh - 230px - env(safe-area-inset-top) - env(safe-area-inset-bottom));width:auto;aspect-ratio:9/16;max-width:92vw;border-radius:30px;display:block;
   box-shadow:0 0 0 1px rgba(255,255,255,.14),0 0 0 7px rgba(255,255,255,.04),0 0 0 8px rgba(255,255,255,.09),0 40px 90px rgba(0,0,0,.6)}
-.tapzone{position:absolute;inset:0;display:flex;align-items:flex-end;justify-content:center;padding-bottom:28px;color:rgba(243,238,226,.4);font-size:13px;user-select:none;-webkit-user-select:none}
+body.vol .stage{inset:auto;left:calc(env(safe-area-inset-left) + 18px);bottom:calc(env(safe-area-inset-bottom) + 18px)}
+body.vol .stage canvas#cv{height:auto;width:84px;border-radius:14px;opacity:.92;box-shadow:0 0 0 1px rgba(255,255,255,.22),0 10px 30px rgba(0,0,0,.5)}
+.tapzone{position:fixed;inset:0;z-index:0;display:flex;align-items:center;justify-content:center;color:transparent;user-select:none;-webkit-user-select:none;pointer-events:auto}
 
-.panel{display:flex;flex-direction:column;gap:14px;padding:4px 4px 4px 8px;overflow-y:auto;scrollbar-width:none}
-.panel::-webkit-scrollbar{display:none}
-.hd{padding:20px 20px 18px}
-.kick{margin:0 0 12px;color:var(--gold);font-size:13px;letter-spacing:.02em;text-align:center}
-.pagepick{display:flex;align-items:center;gap:12px}
-.pagepick>div{flex:1;text-align:center}
-h1{font:500 42px/1.05 Spectral,Georgia,serif;margin:0;letter-spacing:-.01em}
-h2{font:500 28px/1.1 Spectral,Georgia,serif;margin:0 0 10px}
-.sub{margin:6px 0 0;color:var(--sub);font-size:14px}
+/* En haut : la page du jour */
+.hd{position:absolute;left:50%;top:calc(env(safe-area-inset-top) + 14px);transform:translateX(-50%);width:min(560px,calc(100vw - 28px));display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:999px;transition:opacity .5s,transform .5s}
+.hd .ttl{flex:1;text-align:center}
+.kick{margin:0;color:var(--gold);font-size:12px;letter-spacing:.02em}
+h1{font:500 28px/1.1 Spectral,Georgia,serif;margin:2px 0 0;letter-spacing:-.01em}
+h2{font:500 28px/1.1 Spectral,Georgia,serif;margin:0}
+h3{font:500 13px/1.2 'IBM Plex Sans',sans-serif;margin:22px 0 4px;color:var(--sub);text-transform:uppercase;letter-spacing:.08em}
+.sub{margin:2px 0 0;color:var(--sub);font-size:12.5px}
+
+/* En bas : la barre d'action */
+.dock{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 18px);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:10px;width:min(560px,calc(100vw - 28px))}
+.bar{display:flex;align-items:center;justify-content:center;gap:18px;padding:10px 12px;border-radius:999px}
+.pill{min-height:50px;min-width:118px;padding:0 18px;border-radius:999px;font-size:15px;font-weight:500;display:flex;align-items:center;justify-content:center;gap:8px;
+  background:linear-gradient(160deg,rgba(255,255,255,.14),rgba(255,255,255,.03));box-shadow:inset 0 1px 0 rgba(255,255,255,.3),inset 0 0 0 1px rgba(255,255,255,.12);transition:transform .25s cubic-bezier(.3,1.6,.5,1)}
+.pill:active{transform:scale(.96)}
+.pill .sw{width:16px;height:16px;border-radius:5px;background:conic-gradient(from 200deg,var(--gold2),#7AA7FF,#0B1220,var(--gold));box-shadow:0 0 0 1px rgba(255,255,255,.3)}
+.recbtn{flex:none;width:78px;height:78px;border-radius:50%;display:grid;place-items:center;
+  background:radial-gradient(circle at 50% 35%,rgba(255,255,255,.22),rgba(255,255,255,.05));box-shadow:inset 0 0 0 3px rgba(255,255,255,.85),0 8px 26px rgba(0,0,0,.45);transition:transform .25s cubic-bezier(.3,1.6,.5,1)}
+.recbtn span{width:58px;height:58px;border-radius:50%;background:linear-gradient(170deg,#F2726A,#D9453D 55%,#B9302A);box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 0 22px rgba(224,82,74,.55);transition:all .35s cubic-bezier(.3,1.4,.5,1)}
+.recbtn.on span{width:30px;height:30px;border-radius:8px}
+.recbtn:active{transform:scale(.94)}
+.err{margin:0;padding:10px 16px;border-radius:18px;font-size:14px;color:#ffb3ad}
+.verse-pos{margin:0;padding:8px 16px;border-radius:999px;font-size:13.5px;color:var(--sub)}
+.timer{display:flex;align-items:center;gap:8px;font:500 15px/1 'IBM Plex Sans',sans-serif;color:var(--ink);text-shadow:0 1px 6px rgba(0,0,0,.6)}
+
+/* Pendant l'enregistrement, l'interface se fait discrète. */
+.app.recording .hd{opacity:0;pointer-events:none;transform:translate(-50%,-12px)}
+.app.recording .dock .bar{opacity:.82}
+
+/* Après : la feuille de partage, à droite (en bas en portrait) */
+.sheet{position:absolute;right:calc(env(safe-area-inset-right) + 14px);top:calc(env(safe-area-inset-top) + 96px);bottom:calc(env(safe-area-inset-bottom) + 14px);width:min(420px,calc(100vw - 28px));
+  display:flex;flex-direction:column;gap:12px;padding:18px;overflow-y:auto;border-radius:28px}
+
+/* Bibliothèque de styles */
+.lib{width:min(820px,94vw);max-height:86dvh;overflow-y:auto;padding:22px 22px 26px}
+.libhd{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.libgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:10px}
+.card{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 10px 12px;border-radius:20px;text-align:left;
+  background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);transition:transform .25s cubic-bezier(.3,1.6,.5,1),box-shadow .25s}
+.card:active{transform:scale(.97)}
+.card i{display:block;width:100%;aspect-ratio:16/10;border-radius:13px;margin-bottom:8px;
+  background:radial-gradient(60% 80% at 70% 120%,rgba(90,140,255,.55),transparent 60%),radial-gradient(40% 50% at 30% 30%,rgba(241,213,148,.5),transparent 70%),#050A16}
+.card.p i{background:linear-gradient(160deg,#1A2440,#0B1220);box-shadow:inset 0 0 0 1px rgba(210,172,98,.35)}
+.card.v2 i{background:radial-gradient(70% 70% at 20% 110%,rgba(90,140,255,.55),transparent 60%),radial-gradient(30% 40% at 70% 40%,rgba(241,213,148,.55),transparent 70%),#050A16}
+.card.v3 i{background:radial-gradient(50% 50% at 80% 20%,rgba(255,240,210,.5),transparent 60%),radial-gradient(40% 50% at 30% 60%,rgba(241,213,148,.45),transparent 70%),#050A16}
+.card.v4 i{background:radial-gradient(35% 35% at 75% 25%,rgba(220,220,230,.6),transparent 60%),radial-gradient(45% 40% at 35% 65%,rgba(241,213,148,.45),transparent 70%),#050A16}
+.card.v5 i{background:radial-gradient(90% 60% at 50% 130%,rgba(90,140,255,.6),transparent 65%),radial-gradient(40% 30% at 50% 40%,rgba(241,213,148,.5),transparent 70%),#050A16}
+.card b{font-weight:500;font-size:14.5px}
+.card span{font-size:12px;color:var(--sub)}
+.card[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--gold),0 0 24px rgba(210,172,98,.25)}
 
 /* Boutons ronds en verre */
 .round{flex:none;width:50px;height:50px;border-radius:50%;font-size:26px;line-height:1;color:var(--gold2);
@@ -53,12 +103,11 @@ h2{font:500 28px/1.1 Spectral,Georgia,serif;margin:0 0 10px}
 .round:active,.round:hover:not(:disabled){transform:scale(1.07)}
 .round:disabled{opacity:.35}
 
-.strip{display:grid;grid-template-columns:repeat(28,minmax(0,1fr));gap:3px;margin-top:18px}
+.strip{display:grid;grid-template-columns:repeat(28,minmax(0,1fr));gap:3px;margin-top:14px}
 .strip i{aspect-ratio:1;border-radius:3px;background:rgba(255,255,255,.08)}
 .strip i.d{background:linear-gradient(160deg,var(--gold2),var(--gold));box-shadow:0 0 6px rgba(210,172,98,.5)}
 .strip i.t{box-shadow:inset 0 0 0 1.5px var(--ink)}
 
-.step{display:flex;flex-direction:column;gap:14px;padding:18px}
 .hint{color:var(--sub);margin:0;font-size:14px;line-height:1.55}
 
 /* Sélecteur segmenté : un rail de verre et une goutte dorée qui glisse. */
@@ -91,17 +140,10 @@ h2{font:500 28px/1.1 Spectral,Georgia,serif;margin:0 0 10px}
 .chk input:disabled{opacity:.4}
 
 /* Enregistrer : une goutte rouge en verre, qui respire doucement. */
-.rec{position:relative;display:flex;align-items:center;justify-content:center;gap:12px;min-height:72px;border-radius:999px;color:#fff;font-size:19px;font-weight:500;
-  background:linear-gradient(170deg,#F2726A,#D9453D 55%,#B9302A);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.45),inset 0 -3px 8px rgba(110,10,10,.35),0 10px 30px rgba(224,82,74,.35);transition:transform .25s cubic-bezier(.3,1.6,.5,1)}
-.rec:active{transform:scale(.97)}
-.rec .dot{width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 0 10px rgba(255,255,255,.8)}
 
-.timer{display:flex;align-items:center;gap:12px;font:500 46px/1 Spectral,serif}
 .live{width:14px;height:14px;border-radius:50%;background:var(--red);box-shadow:0 0 12px var(--red);animation:pulse 1.2s infinite}
 @keyframes pulse{50%{opacity:.3}}
 @media(prefers-reduced-motion:reduce){.live{animation:none}.seg::before,.chk input::after{transition:none}}
-.verse-pos{margin:0;color:var(--sub)}
 .ctl{display:flex;flex-wrap:wrap;gap:10px}
 .ctl>*{flex:1 1 160px}
 .big{min-height:62px;border-radius:999px;color:#1B1408;font-size:17px;font-weight:600;
@@ -118,9 +160,7 @@ video{width:100%;max-height:42dvh;border-radius:20px;background:#000;box-shadow:
 textarea,input[type=password]{width:100%;font-family:inherit;font-size:16px;line-height:1.45;color:var(--ink);border:0;border-radius:18px;padding:12px 14px;
   background:rgba(0,0,0,.28);box-shadow:inset 0 1px 3px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.08)}
 .status{margin:0;min-height:1.5em;color:var(--sub)}
-.status.ok{color:var(--ok)}.status.ko,.err{color:#ffb3ad}
-.err{margin:0}
-.ft{margin-top:auto;padding:0 8px}
+.status.ok{color:var(--ok)}.status.ko{color:#ffb3ad}
 dialog{color:var(--ink);border:0;border-radius:28px;padding:24px;width:min(440px,92vw);
   background:linear-gradient(160deg,rgba(40,50,72,.72),rgba(14,20,34,.78));-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.25),inset 0 0 0 1px var(--edge),0 30px 80px rgba(0,0,0,.6)}
@@ -134,11 +174,9 @@ dialog p{margin:0;color:var(--sub)}
 .relief .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--gold),var(--gold2));transition:width .3s}
 
 @media(orientation:portrait){
-  .app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr;height:auto;min-height:100dvh}
-  .stage canvas{height:56dvh}
-  .panel{padding:4px}
-  .app.recording .stage canvas{height:78dvh}
+  .sheet{top:auto;left:calc(env(safe-area-inset-left) + 14px);right:calc(env(safe-area-inset-right) + 14px);width:auto;max-height:62dvh}
 }
+
 /* Sans flou d'arrière-plan : un verre plus opaque, toujours lisible. */
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
   .glass{background:rgba(18,26,44,.92)}

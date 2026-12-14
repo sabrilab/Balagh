@@ -33,7 +33,7 @@
   let level = 0;
   let showFr = store.get('trad', true);
   // page : la vraie page du mushaf ; vol : le verset en vol, en 3D ; verset : un verset par écran
-  let mode2 = store.get('mode', 'page');
+  let mode2 = store.get('style', 'vol');   // à l'ouverture : la scène en vol
   if (mode2 !== 'verset' && mode2 !== 'vol') mode2 = 'page';
   let sheet = null;             // mise en page QPC de la page courante
 
@@ -462,7 +462,18 @@
       g.fillText('Préparation du vol…', W / 2, 960);
       return;
     }
-    vol.draw(g, W, H, { cursor: volCursor(now), level, now, line: volLine, family: sheet.name });
+    // La scène se dessine à la taille de l'écran (plein écran), puis le cadre
+    // 9:16 du centre est recopié dans la vidéo, à laquelle on ajoute les textes.
+    const sc = $('scene');
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const SWp = Math.max(320, Math.round(innerWidth * dpr)), SHp = Math.max(320, Math.round(innerHeight * dpr));
+    if (sc.width !== SWp || sc.height !== SHp) { sc.width = SWp; sc.height = SHp; }
+    let cw, ch;
+    if (SWp / SHp > W / H) { ch = SHp; cw = Math.round(SHp * W / H); } else { cw = SWp; ch = Math.round(SWp * H / W); }
+    const safe = { x: Math.round((SWp - cw) / 2), y: Math.round((SHp - ch) / 2), w: cw, h: ch };
+    const sg = sc.getContext('2d');
+    vol.draw(sg, SWp, SHp, { cursor: volCursor(now), level, now, line: volLine, family: sheet.name, safe, recording: mode === 'rec' });
+    g.drawImage(sc, safe.x, safe.y, safe.w, safe.h, 0, 0, W, H);
     if (!it) return;
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillStyle = 'rgba(201,162,92,.85)'; g.font = `30px ${UI}`;
@@ -688,7 +699,7 @@
     $('vpos').textContent = items[cur].kind === 'verse'
       ? `Verset ${items[cur].a}${items[cur].parts ? ` (partie ${items[cur].part}/${items[cur].parts})` : ''} · ${cur} sur ${items.length - 1}`
       : items[cur].kind === 'basmala' ? 'Basmala' : (pageLike() ? 'Page entière' : 'Couverture');
-    $('adv').textContent = cur === items.length - 1 ? 'Dernier verset' : 'Verset suivant';
+    $('adv').textContent = cur === items.length - 1 ? 'Fin' : 'Verset ›';
   }
 
   /* ----------------------------------------------------------- Écran */
@@ -715,15 +726,30 @@
       `<i class="${done[i + 1] ? 'd' : ''}${i + 1 === page ? ' t' : ''}" title="Page ${i + 1}"></i>`).join('');
   }
 
+  /* Bibliothèque de styles : le vol (automatique ou une des 20 trajectoires),
+     la page du mushaf, un verset par écran. */
+  const VOL_NAMES = ['Spirale d’or', 'Hélice', 'Spirale montante', 'Couloir', 'Virage', 'Vrille', 'Spirale plate', 'Lemniscate', 'Rosace', 'Lissajous',
+    'Roulis', 'Montée douce', 'Arcs de Fibonacci', 'Pétales', 'Rasant', 'Vue haute', 'Hélice qui respire', 'Spirale inclinée', 'Torsade', 'Grande spirale'];
+  function renderLib() {
+    const cur = mode2 === 'vol' ? `vol:${volVar}` : mode2;
+    const card = (key, name, sub, cls) => `<button type="button" class="card ${cls || ''}" data-style="${key}" aria-pressed="${key === cur}"><i></i><b>${name}</b><span>${sub}</span></button>`;
+    $('libgrid').innerHTML = [
+      card('vol:0', 'En vol', `Automatique · n° ${VOL_AUTO[(page - 1) % VOL_AUTO.length]} aujourd’hui`, 'v'),
+      card('page', 'Page du mushaf', 'La page imprimée, mot à mot', 'p'),
+      card('verset', 'Un verset par écran', 'Avec la traduction', 'p'),
+      ...VOL_NAMES.map((n, i) => card(`vol:${i + 1}`, n, `Vol n° ${i + 1}`, `v v${(i % 5) + 1}`)),
+    ].join('');
+  }
+
   function applyMode() {
-    for (const b of document.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', String(b.dataset.mode === mode2));
+
+    document.body.classList.toggle('vol', mode2 === 'vol');
+    renderLib();
     $('hint').textContent = mode2 === 'vol'
       ? 'Les mots de la page volent en 3D et la caméra avance au rythme de ta voix : tu vois arriver les mots suivants. Avec le suivi de la voix, le vol suit chaque mot ; sans, touche l’écran à chaque fin de verset.'
       : pageLike()
       ? 'La page du mushaf s’affiche telle qu’imprimée. Récite en la lisant ; si tu veux, touche l’écran à chaque fin de verset pour le surligner en or.'
       : 'Un verset par écran, avec sa traduction. Touche l’écran à chaque fin de verset : la vidéo suit ta récitation.';
-    $('volopt').hidden = mode2 !== 'vol';
-    $('vnum').textContent = volVar ? `n° ${volVar}` : `auto (n° ${volVariant()})`;
     $('vline').checked = volLine;
   }
 
@@ -1139,20 +1165,19 @@
     $('track').disabled = true; $('track').checked = false; trackOn = false;
     $('trackl').lastChild.textContent = ' Suivi de la voix indisponible sur ce navigateur';
   }
-  const stepVar = (d) => {
-    // 0 = automatique, puis 1 à 20.
-    volVar = (volVar + d + 21) % 21; store.set('volVar', volVar);
-    applyMode(); prepVol();
-  };
-  $('vprev').addEventListener('click', () => stepVar(-1));
-  $('vnext').addEventListener('click', () => stepVar(1));
+  $('styles').addEventListener('click', () => { renderLib(); $('lib').showModal(); });
+  $('libx').addEventListener('click', () => $('lib').close());
+  $('lib').addEventListener('click', (e) => { if (e.target === $('lib')) $('lib').close(); });
+  $('libgrid').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-style]');
+    if (!b) return;
+    const [m, v] = b.dataset.style.split(':');
+    mode2 = m; store.set('style', mode2);
+    if (m === 'vol') { volVar = Number(v) || 0; store.set('volVar', volVar); }
+    applyMode(); setPage(page); prepVol();
+  });
   $('vline').addEventListener('change', () => { volLine = $('vline').checked; store.set('volLine', volLine); });
-  for (const b of document.querySelectorAll('[data-mode]')) {
-    b.addEventListener('click', () => {
-      mode2 = b.dataset.mode; store.set('mode', mode2);
-      applyMode(); setPage(page);
-    });
-  }
+
   $('dlgform').addEventListener('submit', () => {
     if ($('dlg').returnValue === 'cancel') return;
   });
