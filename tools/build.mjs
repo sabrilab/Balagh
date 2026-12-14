@@ -181,3 +181,69 @@ if (await exists('data/icons')) {
 console.log(`public/index.html — ${size(doc)} (document complet)`);
 console.log(`public/assets/${dataName} — ${size(data)}`);
 console.log(`public/assets/${fontsName} + 23 woff2 servis par sous-ensemble`);
+
+/* ------------------------------------------------------ Une page par jour */
+/* Application à part, servie sur /jour : elle réutilise le corpus et les
+ * polices empreintés ci-dessus, et embarque le client Vercel Blob (envoi
+ * direct de la vidéo vers le stockage) sous forme d'un module empreinté. */
+
+const { build: esbuild } = await import('esbuild');
+const blobBundle = await esbuild({
+  stdin: { contents: "export { upload } from '@vercel/blob/client';", resolveDir: ROOT, loader: 'js' },
+  bundle: true, format: 'esm', platform: 'browser', minify: true, write: false, legalComments: 'none',
+});
+const blobJs = blobBundle.outputFiles[0].text;
+const blobName = `blob-client-${hash(blobJs)}.js`;
+await writeFile(join(PUB, 'assets', blobName), blobJs);
+
+// Version « relief » : three.js + fontkit (lecture des contours des polices
+// du mushaf), chargée seulement à la fin d'un enregistrement.
+const volBundle = await esbuild({
+  entryPoints: [join(ROOT, 'src', 'jour', 'relief.mjs')],
+  bundle: true, format: 'esm', platform: 'browser', minify: true, write: false, legalComments: 'none',
+});
+const volJs = volBundle.outputFiles[0].text;
+const volName = `jour-relief-${hash(volJs)}.js`;
+await writeFile(join(PUB, 'assets', volName), volJs);
+
+// « Le verset en vol » : three.js + fontkit, chargé en choisissant ce mode.
+const flyBundle = await esbuild({
+  entryPoints: [join(ROOT, 'src', 'jour', 'vol.mjs')],
+  bundle: true, format: 'esm', platform: 'browser', minify: true, write: false, legalComments: 'none',
+});
+const flyJs = flyBundle.outputFiles[0].text;
+const flyName = `jour-vol-${hash(flyJs)}.js`;
+await writeFile(join(PUB, 'assets', flyName), flyJs);
+
+const [jourHtml, jourCss, jourJs] = await Promise.all([
+  read('src/jour/index.html'), read('src/jour/jour.css'), read('src/jour/jour.js'),
+]);
+const jourDoc = fill(jourHtml, [
+  ['%%FONTS%%', `/assets/${fontsName}`],
+  ['/*%%CSS%%*/', jourCss],
+  ['%%DATA_URL%%', `/assets/${dataName}`],
+  ['%%RELIEF%%', `/assets/${volName}`],
+  ['%%VOL%%', `/assets/${flyName}`],
+  ['/*%%JS%%*/', `window.__BLOB_CLIENT__=${JSON.stringify('/assets/' + blobName)};\n${jourJs.replace(/<\/script/gi, '<\\/script')}`],
+]);
+assertCharset(jourDoc, 'public/jour.html');
+await writeFile(join(PUB, 'jour.html'), jourDoc);
+// Mushaf QPC V1 : mises en page et polices par page, chargées à la demande.
+await cp(join(ROOT, 'data', 'mushaf'), join(PUB, 'assets', 'mushaf'), { recursive: true });
+// Terre et Lune du mode en vol : cartes NASA (Blue Marble, Black Marble), via three.js.
+await cp(join(ROOT, 'data', 'space'), join(PUB, 'assets', 'space'), { recursive: true });
+await writeFile(join(PUB, 'jour.webmanifest'), JSON.stringify({
+  name: 'Une page par jour',
+  short_name: 'Page du jour',
+  lang: 'fr',
+  start_url: '/jour',
+  scope: '/jour',
+  display: 'standalone',
+  background_color: '#0B1220',
+  theme_color: '#0B1220',
+  icons: [
+    { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+    { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+  ],
+}, null, 2));
+console.log(`public/jour.html — ${size(jourDoc)} (+ ${blobName}, ${size(blobJs)})`);

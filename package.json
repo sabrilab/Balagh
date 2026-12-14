@@ -23,5 +23,13 @@
   "license": "UNLICENSED",
   "engines": {
     "node": ">=20"
+  },
+  "dependencies": {
+    "@vercel/blob": "^2.9.0",
+    "fontkit": "^2.0.4",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
   }
 }

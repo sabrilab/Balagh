@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Une page par jour</title>
+<meta name="theme-color" content="#0B1220">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/jour.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Page du jour">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="%%FONTS%%">
+<style>/*%%CSS%%*/</style>
+</head>
+<body>
+<canvas class="amb" id="amb" width="27" height="48" aria-hidden="true"></canvas>
+<!-- La scène en vol, en plein écran : l'interface se pose par-dessus. -->
+<canvas class="scene" id="scene" aria-label="La scène en vol"></canvas>
+<div class="app">
+  <section class="stage">
+    <canvas id="cv" width="1080" height="1920" aria-label="Aperçu de la vidéo"></canvas>
+    <canvas id="gl" width="1080" height="1920" aria-label="Version en relief, en cours de fabrication" hidden></canvas>
+    <div class="tapzone" id="tap" hidden>Touchez pour le verset suivant</div>
+  </section>
+
+  <!-- En haut : la page du jour -->
+  <header class="hd glass">
+    <button type="button" class="round" id="prev" aria-label="Page précédente">‹</button>
+    <div class="ttl">
+      <p class="kick" id="kick">Une page par jour avant Ramadan</p>
+      <h1 id="title">Page —</h1>
+      <p class="sub" id="sub"></p>
+    </div>
+    <button type="button" class="round" id="next" aria-label="Page suivante">›</button>
+  </header>
+
+  <!-- Avant l'enregistrement : un bouton, et la bibliothèque de styles -->
+  <div class="dock" id="s-ready">
+    <p class="err glass" id="err" hidden></p>
+    <div class="bar glass">
+      <button type="button" class="pill" id="styles"><span class="sw"></span>Styles</button>
+      <button type="button" class="recbtn" id="go" aria-label="Enregistrer la page"><span></span></button>
+      <button type="button" class="pill" id="opts">Réglages</button>
+    </div>
+  </div>
+
+  <!-- Pendant -->
+  <div class="dock" id="s-rec" hidden>
+    <p class="verse-pos glass" id="vpos"></p>
+    <div class="bar glass">
+      <button type="button" class="pill" id="back">‹ Verset</button>
+      <button type="button" class="recbtn on" id="stop" aria-label="Terminer"><span></span></button>
+      <button type="button" class="pill" id="adv">Verset ›</button>
+    </div>
+    <div class="timer"><span class="live"></span><span id="clock">0:00</span></div>
+  </div>
+
+  <!-- Après -->
+  <aside class="sheet glass" id="s-done" hidden>
+    <div class="seg two" id="vers" role="group" aria-label="Version">
+      <button type="button" data-ver="page" aria-pressed="true">Page</button>
+      <button type="button" data-ver="relief" aria-pressed="false">Relief 3D</button>
+    </div>
+    <video id="vid" playsinline controls></video>
+    <div class="relief" id="rbox" hidden>
+      <p id="rmsg">La version en relief se fabrique : elle rejoue ta récitation, en temps réel.</p>
+      <div class="bar"><i id="rbar"></i></div>
+      <button type="button" class="ghost" id="rgo" hidden>Fabriquer la version relief</button>
+    </div>
+    <label class="lbl" for="cap">Légende</label>
+    <textarea id="cap" rows="3"></textarea>
+    <div class="ctl">
+      <button type="button" class="big" id="send">Envoyer</button>
+      <button type="button" class="ghost" id="share">Partager ou enregistrer</button>
+    </div>
+    <p class="status" id="status" role="status"></p>
+    <button type="button" class="link" id="redo">Recommencer</button>
+  </aside>
+</div>
+
+<!-- Bibliothèque de styles -->
+<dialog id="lib" class="lib">
+  <div class="libhd">
+    <h2>Styles</h2>
+    <button type="button" class="round" id="libx" aria-label="Fermer">×</button>
+  </div>
+  <div class="libgrid" id="libgrid"></div>
+</dialog>
+
+<dialog id="dlg">
+  <form method="dialog" id="dlgform">
+    <h2>Réglages</h2>
+    <p id="cfg"></p>
+    <label class="lbl" for="code">Code d'accès</label>
+    <input id="code" type="password" autocomplete="current-password" inputmode="text">
+    <label class="chk"><input type="checkbox" id="trad" checked> Afficher la traduction française (Hamidullah)</label>
+    <label class="chk" id="trackl"><input type="checkbox" id="track" checked> Suivre ma voix, mot à mot</label>
+    <label class="chk"><input type="checkbox" id="vline" checked> Fil de lumière sous le verset (en vol)</label>
+    <p class="hint" id="hint"></p>
+    <h3>Mes 30 jours</h3>
+    <div class="strip" id="strip" aria-label="Progression"></div>
+    <div class="ctl"><button class="big" value="ok">Enregistrer</button><button class="ghost" value="cancel">Fermer</button></div>
+  </form>
+</dialog>
+
+<script>window.__QURAN_URL__ = "%%DATA_URL%%"; window.__MUSHAF__ = "/assets/mushaf"; window.__RELIEF__ = "%%RELIEF%%"; window.__VOL__ = "%%VOL%%"; window.__SPACE__ = "/assets/space";</script>
+<script>/*%%JS%%*/</script>
+</body>
+</html>
