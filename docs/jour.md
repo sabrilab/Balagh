@@ -18,6 +18,21 @@ dans `data/mushaf/`. Les 604 pages commencent exactement aux versets du corpus
 Tanzil (vérifié page par page) et couvrent les 6 236 versets. Les polices
 restent la propriété du Complexe du Roi Fahd et sont copiées sans modification.
 
+## Traduction et suivi de la voix
+
+Au-dessus de la page, une ligne discrète donne la traduction française
+(Hamidullah) du verset en cours ; elle se coupe à trois lignes.
+
+Pendant l'enregistrement, la reconnaissance vocale du système (`ar-SA`)
+transcrit la récitation. Chaque mot entendu est rapproché, après
+normalisation (voyelles, formes d'alif, tâ' marbûta), des mots attendus de la
+page, dans une fenêtre de 7 mots en avant : le mot attendu passe à 60 % de
+ressemblance, un saut de mots exige 84 % (« الرجيم » de l'isti'âdha ne fait
+pas sauter au « الرحيم » de la basmala). Le verset en cours passe en or, le
+mot récité s'illumine. La transcription ne fait que déplacer le surlignage :
+le texte affiché est toujours celui du mushaf. Toucher l'écran reste possible
+et recale le suivi au début du verset.
+
 ## Déroulé
 
 1. La page du jour s'affiche ; les flèches permettent d'en choisir une autre.

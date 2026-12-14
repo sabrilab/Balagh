@@ -255,10 +255,13 @@
     }
     const size = Math.min(special ? 76 : 64, Math.floor(100 * BOXW / widest));
     g.font = `${size}px ${name}`;
+    const rank = {};
     const lines = data.l.map((l) => {
       if (!l.w) return l;
       const widths = l.w.map((w) => g.measureText(w[0]).width);
-      return { w: l.w, widths, sum: widths.reduce((a, b) => a + b, 0) };
+      // Rang du mot dans son verset : sert au suivi de la voix, mot à mot.
+      const ks = l.w.map((w) => { const key = w[1] + ':' + w[2]; const k = rank[key] || 0; rank[key] = k + 1; return k; });
+      return { w: l.w, widths, ks, sum: widths.reduce((a, b) => a + b, 0) };
     });
     sheet = { p, name, size, lines, special };
   }
@@ -272,6 +275,8 @@
     const it = items[cur] || {};
     const hiS = it.kind === 'verse' ? it.s : -1, hiA = it.kind === 'verse' ? it.a : -1;
     const hiB = it.kind === 'basmala' ? it.s : -1;
+    const hiK = trackOn && it.kind === 'verse' && heard && heard.s === it.s && heard.a === it.a ? heard.k : -1;
+    const hiN = it.kind === 'verse' ? versesOf(it.s).ar[it.a - 1].split(' ').filter((w) => !PAUSE_ONLY.test(w)).length : 0;
     const { name, size, lines, special } = sheet;
     const top = 400, bottom = 1590, X1 = W - 70, BOXW = 940;
     const pitch = special ? Math.min(118, (bottom - top) / lines.length) : (bottom - top) / 15;
@@ -311,13 +316,44 @@
         if (!special && n === 1) x = W / 2 + l.sum / 2;
         for (let i = 0; i < n; i++) {
           const [glyph, s, a] = l.w[i];
-          g.fillStyle = s === hiS && a === hiA ? C.gold : C.ink;
+          const inVerse = s === hiS && a === hiA;
+          const isWord = inVerse && hiK >= 0 && Math.min(l.ks[i], hiN - 1) === hiK;
+          g.fillStyle = isWord ? '#FFE3A3' : inVerse ? C.gold : C.ink;
+          if (isWord) { g.shadowColor = 'rgba(255,214,130,.85)'; g.shadowBlur = 24; }
           g.fillText(glyph, x, y);
+          g.shadowBlur = 0;
           x -= l.widths[i] + gap;
         }
       }
       y += pitch;
     }
+  }
+
+  /** Traduction du verset en cours : une ligne discrète au-dessus de la page. */
+  const trCache = new Map();
+  function drawTranslation(it) {
+    if (!showFr) return;
+    const text = it.kind === 'verse' ? versesOf(it.s).fr[it.a - 1] : it.kind === 'basmala' ? Q.basmala.fr : '';
+    if (!text) return;
+    const key = text;
+    let lay = trCache.get(key);
+    if (!lay) {
+      lay = fit(text.split(' '), FR, [30, 28, 26, 24], 940, 3 * 24 * 1.3, 1.3, ' ');
+      if (!lay.ok) {
+        // Trop long : trois lignes, la dernière coupée.
+        lay.lines = lay.lines.slice(0, 3);
+        lay.lines[2] = lay.lines[2].replace(/\s*\S*$/, '') + ' …';
+      }
+      trCache.set(key, lay);
+    }
+    g.save();
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.direction = 'ltr';
+    g.fillStyle = 'rgba(214,220,230,.78)';
+    g.font = `italic ${lay.size}px ${FR}`;
+    const lh = lay.size * 1.3;
+    let y = 262 - ((lay.lines.length - 1) * lh) / 2;
+    for (const l of lay.lines) { g.fillText(l, W / 2, y); y += lh; }
+    g.restore();
   }
 
   function draw(now) {
@@ -335,18 +371,17 @@
     const day = page;
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillStyle = C.gold; g.font = `30px ${UI}`;
-    g.fillText(day <= DAYS ? `Une page par jour avant Ramadan · Jour ${day}` : 'Une page par jour', W / 2, 150);
+    g.fillText(day <= DAYS ? `Une page par jour avant Ramadan · Jour ${day}` : 'Une page par jour', W / 2, mode2 === 'page' ? 110 : 150);
     if (it.kind !== 'cover' && mode2 !== 'page') {
       g.direction = 'rtl';
       g.fillStyle = C.ink; g.font = `64px ${AR}`;
       g.fillText(`سورة ${surah(it.s).ar}`, W / 2, 250);
       g.direction = 'ltr';
     }
-    g.fillStyle = 'rgba(201,162,92,.45)'; g.fillRect(W / 2 - 140, 330, 280, 2);
+    if (mode2 !== 'page') { g.fillStyle = 'rgba(201,162,92,.45)'; g.fillRect(W / 2 - 140, 330, 280, 2); }
 
     if (mode2 === 'page') {
-      g.textAlign = 'center'; g.fillStyle = C.ink; g.font = `44px ${FR}`;
-      g.fillText(`Page ${page}`, W / 2, 250);
+      drawTranslation(it);
       drawPage();
     } else {
     const t = Math.min(1, (now - switchedAt) / 380);
@@ -367,6 +402,119 @@
   }
 
   function loop(now) { draw(now); requestAnimationFrame(loop); }
+
+  /** Après un toucher, le suivi repart du début du verset affiché. */
+  function syncPos() {
+    const it = items[cur];
+    if (!it || !expected.length) return;
+    const j = expected.findIndex((e) => (it.kind === 'basmala' ? e.a === 0 && e.s === it.s : e.s === it.s && e.a === it.a));
+    if (j >= 0) pos = j;
+  }
+
+  /* ------------------------------------------------ Suivi de la voix */
+  /* La reconnaissance vocale du système (Siri sur iPad) transcrit la
+     récitation en arabe ; chaque mot entendu est rapproché des mots attendus
+     de la page, dans une petite fenêtre en avant de la position courante. Le
+     texte affiché ne vient jamais de la transcription : elle ne fait que
+     déplacer le surlignage. Le toucher reste toujours possible. */
+
+  const PAUSE_ONLY = /^[ۖ-ۜ۞۩]+$/;
+  let trackOn = store.get('track', true);
+  let heard = null;             // { s, a, k } : mot reconnu en dernier
+  let expected = [];            // mots attendus de la page, dans l'ordre
+  let pos = 0;                  // index du prochain mot attendu (confirmé)
+  let sr = null;
+
+  const norm = (w) => w
+    .replace(/[ً-ٰٟۖ-ۭـ]/g, '')
+    .replace(/[ٱأإآا]/g, '').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
+    .replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').replace(/ء/g, '')
+    .replace(/[^ء-ي]/g, '');
+
+  function sim(a, b) {
+    if (!a || !b) return 0;
+    if (a === b) return 1;
+    const m = a.length, n = b.length, d = Array.from({ length: n + 1 }, (_, i) => i);
+    for (let i = 1; i <= m; i++) {
+      let prev = d[0]; d[0] = i;
+      for (let k = 1; k <= n; k++) {
+        const t = d[k];
+        d[k] = Math.min(d[k] + 1, d[k - 1] + 1, prev + (a[i - 1] === b[k - 1] ? 0 : 1));
+        prev = t;
+      }
+    }
+    return 1 - d[n] / Math.max(m, n);
+  }
+
+  function buildExpected() {
+    expected = [];
+    for (const it of items) {
+      if (it.kind === 'basmala') Q.basmala.ar.split(' ').forEach((w) => expected.push({ s: it.s, a: 0, k: -1, n: norm(w) }));
+      if (it.kind === 'verse') {
+        versesOf(it.s).ar[it.a - 1].split(' ').filter((w) => w && !PAUSE_ONLY.test(w))
+          .forEach((w, k) => expected.push({ s: it.s, a: it.a, k, n: norm(w) }));
+      }
+    }
+    pos = 0; heard = null;
+  }
+
+  /** Avance à partir de `from` avec les mots entendus ; renvoie la nouvelle position. */
+  function advance(from, words) {
+    let p = from;
+    for (const raw of words) {
+      const w = norm(raw);
+      if (w.length < 2) continue;
+      for (let j = p; j < Math.min(expected.length, p + 7); j++) {
+        const s = sim(w, expected[j].n);
+        // Le mot attendu passe avec une ressemblance moyenne ; sauter des
+        // mots exige une ressemblance forte (« الرجيم » ≠ « الرحيم »).
+        if (s >= (j === p ? 0.6 : 0.84)) { p = j + 1; break; }
+      }
+    }
+    return p;
+  }
+
+  function followTo(p) {
+    const e = expected[Math.max(0, p - 1)];
+    if (!e || p === 0) return;
+    heard = { s: e.s, a: e.a, k: e.k };
+    const idx = items.findIndex((it) => (e.a === 0 ? it.kind === 'basmala' && it.s === e.s : it.kind === 'verse' && it.s === e.s && it.a === e.a));
+    if (idx > 0 && idx !== cur) go(idx);
+  }
+
+  function startTracking() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!trackOn || !SR) return false;
+    buildExpected();
+    sr = new SR();
+    sr.lang = 'ar-SA';
+    sr.continuous = true;
+    sr.interimResults = true;
+    let finalWords = 0;
+    sr.onresult = (e) => {
+      let fin = [], interim = [];
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const words = e.results[i][0].transcript.trim().split(/\s+/);
+        if (e.results[i].isFinal) fin = fin.concat(words); else interim = interim.concat(words);
+      }
+      if (fin.length) { pos = advance(pos, fin); finalWords += fin.length; }
+      followTo(advance(pos, interim));
+    };
+    sr.onerror = (e) => {
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+        sr = null;
+        $('vpos').textContent = 'Suivi de la voix refusé : touche l’écran à chaque verset.';
+      }
+    };
+    sr.onend = () => { if (sr && mode === 'rec') { try { sr.start(); } catch (err) { /* déjà relancé */ } } };
+    try { sr.start(); } catch (err) { sr = null; return false; }
+    return true;
+  }
+
+  function stopTracking() {
+    const r = sr; sr = null;
+    if (r) { try { r.stop(); } catch (err) { /* déjà arrêté */ } }
+  }
 
   function go(i) {
     const j = Math.max(0, Math.min(items.length - 1, i));
@@ -465,10 +613,11 @@
     chunks = [];
     rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
     rec.start(1000);
+    const tracking = startTracking();
     try { wake = await navigator.wakeLock.request('screen'); } catch (e) { wake = null; }
 
     setPage(page);
-    $('vpos').textContent = mode2 === 'page' ? 'Touche l’écran à la fin de chaque verset pour le surligner' : 'Couverture : touche pour commencer le premier verset';
+    $('vpos').textContent = tracking ? 'Suivi de la voix actif : récite, la page suit.' : mode2 === 'page' ? 'Touche l’écran à la fin de chaque verset pour le surligner' : 'Couverture : touche pour commencer le premier verset';
     t0 = Date.now();
     clockTimer = setInterval(() => {
       const s = Math.floor((Date.now() - t0) / 1000);
@@ -481,6 +630,7 @@
   async function stopRec() {
     if (!rec) return;
     clearInterval(clockTimer);
+    stopTracking();
     const done = new Promise((res) => { rec.onstop = res; });
     rec.stop();
     await done;
@@ -580,15 +730,22 @@
 
   $('go').addEventListener('click', startRec);
   $('stop').addEventListener('click', stopRec);
-  $('adv').addEventListener('click', () => go(cur + 1));
-  $('back').addEventListener('click', () => go(cur - 1));
-  $('tap').addEventListener('pointerdown', (e) => { e.preventDefault(); go(cur + 1); });
+  const manual = (d) => { heard = null; go(cur + d); syncPos(); };
+  $('adv').addEventListener('click', () => manual(1));
+  $('back').addEventListener('click', () => manual(-1));
+  $('tap').addEventListener('pointerdown', (e) => { e.preventDefault(); manual(1); });
   $('prev').addEventListener('click', () => setPage(page - 1));
   $('next').addEventListener('click', () => setPage(page + 1));
   $('send').addEventListener('click', send);
   $('share').addEventListener('click', share);
   $('redo').addEventListener('click', () => { setPage(page); show('ready'); });
   $('opts').addEventListener('click', openDlg);
+  $('track').checked = trackOn;
+  $('track').addEventListener('change', () => { trackOn = $('track').checked; store.set('track', trackOn); });
+  if (!(window.SpeechRecognition || window.webkitSpeechRecognition)) {
+    $('track').disabled = true; $('track').checked = false; trackOn = false;
+    $('trackl').lastChild.textContent = ' Suivi de la voix indisponible sur ce navigateur';
+  }
   for (const b of document.querySelectorAll('[data-mode]')) {
     b.addEventListener('click', () => {
       mode2 = b.dataset.mode; store.set('mode', mode2);
@@ -606,8 +763,8 @@
   });
   document.addEventListener('keydown', (e) => {
     if (mode !== 'rec' || e.target.closest('textarea,input')) return;
-    if (e.key === ' ' || e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); go(cur + 1); }
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); go(cur - 1); }
+    if (e.key === ' ' || e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); manual(1); }
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); manual(-1); }
   });
 
   /* ---------------------------------------------------------- Démarrage */
