@@ -1,0 +1,55 @@
+:root{--bg:#0B1220;--bg2:#121B2E;--ink:#F0EBDF;--sub:#A9B4C2;--gold:#C9A25C;--line:rgba(201,162,92,.28);--red:#E0524A;--ok:#4FC29A;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 'IBM Plex Sans',system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;touch-action:manipulation}
+button:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.app{display:grid;grid-template-columns:auto minmax(320px,1fr);height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.stage{position:relative;display:flex;align-items:center;justify-content:center;padding:16px;background:#060a12}
+canvas{height:calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));width:auto;aspect-ratio:9/16;max-width:100%;border-radius:18px;box-shadow:0 0 0 1px var(--line),0 30px 80px rgba(0,0,0,.5);display:block}
+.tapzone{position:absolute;inset:0;display:flex;align-items:flex-end;justify-content:center;padding-bottom:28px;color:rgba(240,235,223,.35);font-size:13px;user-select:none;-webkit-user-select:none}
+.panel{display:flex;flex-direction:column;gap:20px;padding:28px 28px 20px;overflow-y:auto}
+.kick{margin:0 0 10px;color:var(--gold);font-size:14px}
+.pagepick{display:flex;align-items:center;gap:12px}
+.pagepick>div{flex:1;text-align:center}
+h1{font:500 40px/1.05 Spectral,Georgia,serif;margin:0}
+h2{font:500 28px/1.1 Spectral,Georgia,serif;margin:0 0 10px}
+.sub{margin:6px 0 0;color:var(--sub);font-size:15px}
+.round{width:48px;height:48px;border-radius:50%;box-shadow:inset 0 0 0 1px var(--line);font-size:26px;line-height:1;color:var(--gold)}
+.strip{display:grid;grid-template-columns:repeat(28,minmax(0,1fr));gap:3px;margin-top:16px}
+.strip i{aspect-ratio:1;border-radius:2px;background:rgba(255,255,255,.08)}
+.strip i.d{background:var(--gold)}.strip i.t{box-shadow:inset 0 0 0 2px var(--ink)}
+.step{display:flex;flex-direction:column;gap:14px}
+.hint{color:var(--sub);margin:0}
+.rec{display:flex;align-items:center;justify-content:center;gap:12px;min-height:72px;border-radius:999px;background:var(--red);color:#fff;font-size:20px;font-weight:500}
+.rec .dot{width:16px;height:16px;border-radius:50%;background:#fff}
+.timer{display:flex;align-items:center;gap:10px;font:500 44px/1 Spectral,serif}
+.live{width:14px;height:14px;border-radius:50%;background:var(--red);animation:pulse 1.2s infinite}
+@keyframes pulse{50%{opacity:.3}}
+@media(prefers-reduced-motion:reduce){.live{animation:none}}
+.verse-pos{margin:0;color:var(--sub)}
+.ctl{display:flex;flex-wrap:wrap;gap:10px}
+.ctl>*{flex:1 1 160px}
+.big{min-height:64px;border-radius:16px;background:var(--gold);color:#17120a;font-size:18px;font-weight:500}
+.big:disabled{opacity:.5}
+.ghost{min-height:64px;border-radius:16px;box-shadow:inset 0 0 0 1px var(--line);font-size:16px}
+.stop{min-height:56px;border-radius:16px;background:rgba(224,82,74,.15);color:#ffb3ad;font-weight:500}
+.link{color:var(--gold);text-decoration:underline;text-underline-offset:3px;min-height:44px;align-self:flex-start}
+video{width:100%;max-height:42dvh;border-radius:14px;background:#000}
+.lbl{font-size:14px;color:var(--sub);margin-bottom:-6px}
+textarea,input[type=password]{width:100%;font-family:inherit;font-size:16px;line-height:1.45;color:var(--ink);background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:12px}
+.status{margin:0;min-height:1.5em;color:var(--sub)}
+.status.ok{color:var(--ok)}.status.ko,.err{color:#ffb3ad}
+.err{margin:0}
+.ft{margin-top:auto}
+dialog{background:var(--bg2);color:var(--ink);border:1px solid var(--line);border-radius:20px;padding:24px;width:min(440px,92vw)}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog form{display:flex;flex-direction:column;gap:14px}
+dialog p{margin:0;color:var(--sub)}
+.chk{display:flex;gap:10px;align-items:center;min-height:44px}
+.chk input{width:22px;height:22px;accent-color:var(--gold)}
+@media(orientation:portrait){
+  .app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr;height:auto;min-height:100dvh}
+  canvas{height:56dvh}
+  .panel{padding:20px}
+}

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Une page par jour</title>
+<meta name="theme-color" content="#0B1220">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/jour.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Page du jour">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="%%FONTS%%">
+<style>/*%%CSS%%*/</style>
+</head>
+<body>
+<div class="app">
+  <section class="stage">
+    <canvas id="cv" width="1080" height="1920" aria-label="Aperçu de la vidéo"></canvas>
+    <div class="tapzone" id="tap" hidden>Touchez pour le verset suivant</div>
+  </section>
+
+  <aside class="panel">
+    <header class="hd">
+      <p class="kick" id="kick">Une page par jour avant Ramadan</p>
+      <div class="pagepick">
+        <button type="button" class="round" id="prev" aria-label="Page précédente">‹</button>
+        <div>
+          <h1 id="title">Page —</h1>
+          <p class="sub" id="sub"></p>
+        </div>
+        <button type="button" class="round" id="next" aria-label="Page suivante">›</button>
+      </div>
+      <div class="strip" id="strip" aria-label="Progression"></div>
+    </header>
+
+    <!-- Avant l'enregistrement -->
+    <div class="step" id="s-ready">
+      <p class="hint">Pose l'iPad, lance l'enregistrement, puis touche l'écran à chaque fin de verset : la vidéo suit ta récitation.</p>
+      <button type="button" class="rec" id="go"><span class="dot"></span>Enregistrer la page</button>
+      <p class="err" id="err" hidden></p>
+    </div>
+
+    <!-- Pendant -->
+    <div class="step" id="s-rec" hidden>
+      <div class="timer"><span class="live"></span><span id="clock">0:00</span></div>
+      <p class="verse-pos" id="vpos"></p>
+      <div class="ctl">
+        <button type="button" class="ghost" id="back">Verset précédent</button>
+        <button type="button" class="big" id="adv">Verset suivant</button>
+      </div>
+      <button type="button" class="stop" id="stop">Terminer</button>
+    </div>
+
+    <!-- Après -->
+    <div class="step" id="s-done" hidden>
+      <video id="vid" playsinline controls></video>
+      <label class="lbl" for="cap">Légende</label>
+      <textarea id="cap" rows="3"></textarea>
+      <div class="ctl">
+        <button type="button" class="big" id="send">Envoyer</button>
+        <button type="button" class="ghost" id="share">Partager ou enregistrer</button>
+      </div>
+      <p class="status" id="status" role="status"></p>
+      <button type="button" class="link" id="redo">Recommencer</button>
+    </div>
+
+    <footer class="ft">
+      <button type="button" class="link" id="opts">Réglages d'envoi</button>
+    </footer>
+  </aside>
+</div>
+
+<dialog id="dlg">
+  <form method="dialog" id="dlgform">
+    <h2>Réglages d'envoi</h2>
+    <p id="cfg"></p>
+    <label class="lbl" for="code">Code d'accès</label>
+    <input id="code" type="password" autocomplete="current-password" inputmode="text">
+    <label class="chk"><input type="checkbox" id="trad" checked> Afficher la traduction française dans la vidéo</label>
+    <div class="ctl"><button class="big" value="ok">Enregistrer</button><button class="ghost" value="cancel">Fermer</button></div>
+  </form>
+</dialog>
+
+<script>window.__QURAN_URL__ = "%%DATA_URL%%";</script>
+<script>/*%%JS%%*/</script>
+</body>
+</html>

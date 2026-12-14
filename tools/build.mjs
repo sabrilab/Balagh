@@ -181,3 +181,44 @@ if (await exists('data/icons')) {
 console.log(`public/index.html — ${size(doc)} (document complet)`);
 console.log(`public/assets/${dataName} — ${size(data)}`);
 console.log(`public/assets/${fontsName} + 23 woff2 servis par sous-ensemble`);
+
+/* ------------------------------------------------------ Une page par jour */
+/* Application à part, servie sur /jour : elle réutilise le corpus et les
+ * polices empreintés ci-dessus, et embarque le client Vercel Blob (envoi
+ * direct de la vidéo vers le stockage) sous forme d'un module empreinté. */
+
+const { build: esbuild } = await import('esbuild');
+const blobBundle = await esbuild({
+  stdin: { contents: "export { upload } from '@vercel/blob/client';", resolveDir: ROOT, loader: 'js' },
+  bundle: true, format: 'esm', platform: 'browser', minify: true, write: false, legalComments: 'none',
+});
+const blobJs = blobBundle.outputFiles[0].text;
+const blobName = `blob-client-${hash(blobJs)}.js`;
+await writeFile(join(PUB, 'assets', blobName), blobJs);
+
+const [jourHtml, jourCss, jourJs] = await Promise.all([
+  read('src/jour/index.html'), read('src/jour/jour.css'), read('src/jour/jour.js'),
+]);
+const jourDoc = fill(jourHtml, [
+  ['%%FONTS%%', `/assets/${fontsName}`],
+  ['/*%%CSS%%*/', jourCss],
+  ['%%DATA_URL%%', `/assets/${dataName}`],
+  ['/*%%JS%%*/', `window.__BLOB_CLIENT__=${JSON.stringify('/assets/' + blobName)};\n${jourJs.replace(/<\/script/gi, '<\\/script')}`],
+]);
+assertCharset(jourDoc, 'public/jour.html');
+await writeFile(join(PUB, 'jour.html'), jourDoc);
+await writeFile(join(PUB, 'jour.webmanifest'), JSON.stringify({
+  name: 'Une page par jour',
+  short_name: 'Page du jour',
+  lang: 'fr',
+  start_url: '/jour',
+  scope: '/jour',
+  display: 'standalone',
+  background_color: '#0B1220',
+  theme_color: '#0B1220',
+  icons: [
+    { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+    { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+  ],
+}, null, 2));
+console.log(`public/jour.html — ${size(jourDoc)} (+ ${blobName}, ${size(blobJs)})`);
