@@ -276,7 +276,7 @@ export function createVol(tex) {
     });
     const TOTAL = s + TAIL;
     // Sans numéro de trajectoire : celle du hasard, propre à ce tirage.
-    if (!variant) { v = hasard(alea == null ? seed || 1 : alea, TOTAL, Boolean(paysage)); vi = 30 + ((alea || 0) % 97); }
+    if (!variant) { v = hasard(alea == null ? seed || 1 : alea, TOTAL, false); vi = 30 + ((alea || 0) % 97); }
     const path = buildPath(v, TOTAL);
     const r = rng((seed || 1) * 101 + vi * 7 + 7);
     // Poussière proche, le long du fil : elle donne le vol par parallaxe.
