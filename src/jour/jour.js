@@ -36,7 +36,28 @@
   let sheet = null;             // mise en page QPC de la page courante
 
   const cv = $('cv');
-  const g = cv.getContext('2d');
+  const g0 = cv.getContext('2d');
+  let g = g0;                   // contexte de dessin courant (vidéo, ou calque du mode volume)
+  const pageLike = () => mode2 !== 'verset';
+
+  /* Mode volume : la page est dessinée sur trois calques, que la scène 3D
+     pose dans l'espace. Le module WebGL n'est chargé qu'à la demande. */
+  let vol = null, volLoading = null;
+  const layer = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+  const L = { top: layer(1080, 380), page: layer(1080, 1340), bottom: layer(1080, 320) };
+  function withCtx(c, fn) { const prev = g; g = c.getContext('2d'); g.save(); g.clearRect(0, 0, c.width, c.height); try { fn(); } finally { g.restore(); g = prev; } }
+  function ensureVolume() {
+    if (vol || volLoading) return volLoading;
+    volLoading = import(window.__VOLUME__).then((m) => { vol = m.createVolume($('gl'), L); return vol; })
+      .catch(() => { volLoading = null; fail('La 3D ne démarre pas sur cet appareil : reviens au mode Page.'); });
+    return volLoading;
+  }
+  const activeCanvas = () => (mode2 === 'volume' && vol ? $('gl') : cv);
+  function syncStage() {
+    const v = mode2 === 'volume';
+    $('gl').hidden = !v; cv.hidden = v;
+    if (v) ensureVolume();
+  }
 
   /* ------------------------------------------------------------ Corpus */
 
@@ -64,7 +85,7 @@
       if (a === 1 && surah(s).pre) out.push({ kind: 'basmala', s });
       const v = versesOf(s);
       const words = arWords(v.ar[a - 1]);
-      if (words.length <= LONG || mode2 === 'page') out.push({ kind: 'verse', s, a, ar: v.ar[a - 1], fr: v.fr[a - 1] });
+      if (words.length <= LONG || pageLike()) out.push({ kind: 'verse', s, a, ar: v.ar[a - 1], fr: v.fr[a - 1] });
       else {
         // Verset trop long pour un écran : découpé en parties, de préférence
         // juste après un signe de pause, et sans traduction (elle ne se
@@ -381,7 +402,26 @@
     g.restore();
   }
 
+  function drawVolume(now) {
+    const it = items[cur];
+    if (!it) return;
+    withCtx(L.top, () => {
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillStyle = C.gold; g.font = `30px ${UI}`;
+      g.fillText(page <= DAYS ? `Une page par jour avant Ramadan · Jour ${page}` : 'Une page par jour', W / 2, 110);
+      drawTranslation(it);
+    });
+    withCtx(L.page, () => {
+      g.fillStyle = '#0D1626'; g.fillRect(0, 0, L.page.width, L.page.height);
+      g.translate(0, -340);
+      drawPage();
+    });
+    withCtx(L.bottom, () => { g.translate(0, -1600); drawFooter(it); });
+    vol.render(now, level);
+  }
+
   function draw(now) {
+    if (mode2 === 'volume') { if (vol) drawVolume(now); return; }
     g.drawImage(pattern, 0, 0);
 
     // Halo qui respire avec la voix.
@@ -396,16 +436,16 @@
     const day = page;
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillStyle = C.gold; g.font = `30px ${UI}`;
-    g.fillText(day <= DAYS ? `Une page par jour avant Ramadan · Jour ${day}` : 'Une page par jour', W / 2, mode2 === 'page' ? 110 : 150);
-    if (it.kind !== 'cover' && mode2 !== 'page') {
+    g.fillText(day <= DAYS ? `Une page par jour avant Ramadan · Jour ${day}` : 'Une page par jour', W / 2, pageLike() ? 110 : 150);
+    if (it.kind !== 'cover' && !pageLike()) {
       g.direction = 'rtl';
       g.fillStyle = C.ink; g.font = `64px ${AR}`;
       g.fillText(`سورة ${surah(it.s).ar}`, W / 2, 250);
       g.direction = 'ltr';
     }
-    if (mode2 !== 'page') { g.fillStyle = 'rgba(201,162,92,.45)'; g.fillRect(W / 2 - 140, 330, 280, 2); }
+    if (!pageLike()) { g.fillStyle = 'rgba(201,162,92,.45)'; g.fillRect(W / 2 - 140, 330, 280, 2); }
 
-    if (mode2 === 'page') {
+    if (pageLike()) {
       drawTranslation(it);
       drawPage();
     } else {
@@ -414,8 +454,12 @@
     drawCard(it, t);
     }
 
+    drawFooter(it);
+  }
+
+  function drawFooter(it) {
     // Pied : référence, avancée dans la page, signature.
-    g.textAlign = 'center';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillStyle = C.sub; g.font = `30px ${UI}`;
     const ref = it.kind === 'verse' ? `${frName(it.s)} · verset ${it.a}${it.parts ? ` (${it.part}/${it.parts})` : ''} · page ${page}` : `Page ${page} du mushaf`;
     g.fillText(ref, W / 2, 1690);
@@ -569,7 +613,7 @@
     prevIdx = cur; cur = j; switchedAt = performance.now();
     $('vpos').textContent = items[cur].kind === 'verse'
       ? `Verset ${items[cur].a}${items[cur].parts ? ` (partie ${items[cur].part}/${items[cur].parts})` : ''} · ${cur} sur ${items.length - 1}`
-      : items[cur].kind === 'basmala' ? 'Basmala' : (mode2 === 'page' ? 'Page entière' : 'Couverture');
+      : items[cur].kind === 'basmala' ? 'Basmala' : (pageLike() ? 'Page entière' : 'Couverture');
     $('adv').textContent = cur === items.length - 1 ? 'Dernier verset' : 'Verset suivant';
   }
 
@@ -585,7 +629,7 @@
     items = buildItems(page);
     cur = 0; prevIdx = 0; switchedAt = performance.now() - 1000;
     layoutCache.clear();
-    if (mode2 === 'page' && (!sheet || sheet.p !== page)) loadSheet(page).catch(() => fail('Impossible de charger la page du mushaf.'));
+    if (pageLike() && (!sheet || sheet.p !== page)) loadSheet(page).catch(() => fail('Impossible de charger la page du mushaf.'));
     const di = dayIndex();
     const left = Math.round((RAMADAN - today()) / 864e5);
     $('kick').textContent = left > 0 ? `Une page par jour · Ramadan dans ${left} jour${left > 1 ? 's' : ''}` : 'Ramadan Moubarak';
@@ -598,7 +642,9 @@
 
   function applyMode() {
     for (const b of document.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', String(b.dataset.mode === mode2));
-    $('hint').textContent = mode2 === 'page'
+    $('hint').textContent = mode2 === 'volume'
+      ? 'La même page, posée dans l’espace : la caméra tourne lentement en boucle et le décor respire avec ta voix.'
+      : pageLike()
       ? 'La page du mushaf s’affiche telle qu’imprimée. Récite en la lisant ; si tu veux, touche l’écran à chaque fin de verset pour le surligner en or.'
       : 'Un verset par écran, avec sa traduction. Touche l’écran à chaque fin de verset : la vidéo suit ta récitation.';
   }
@@ -652,7 +698,8 @@
     };
     meter();
 
-    const video = cv.captureStream(30);
+    if (mode2 === 'volume') await ensureVolume();
+    const video = activeCanvas().captureStream(30);
     const stream = new MediaStream([...video.getVideoTracks(), ...mic.getAudioTracks()]);
     const opts = { videoBitsPerSecond: 6_000_000, audioBitsPerSecond: 160_000 };
     if (mime) opts.mimeType = mime;
@@ -664,7 +711,7 @@
     try { wake = await navigator.wakeLock.request('screen'); } catch (e) { wake = null; }
 
     setPage(page);
-    $('vpos').textContent = tracking ? 'Suivi de la voix actif : récite, la page suit.' : mode2 === 'page' ? 'Touche l’écran à la fin de chaque verset pour le surligner' : 'Couverture : touche pour commencer le premier verset';
+    $('vpos').textContent = tracking ? 'Suivi de la voix actif : récite, la page suit.' : pageLike() ? 'Touche l’écran à la fin de chaque verset pour le surligner' : 'Couverture : touche pour commencer le premier verset';
     t0 = Date.now();
     clockTimer = setInterval(() => {
       const s = Math.floor((Date.now() - t0) / 1000);
@@ -796,7 +843,7 @@
   for (const b of document.querySelectorAll('[data-mode]')) {
     b.addEventListener('click', () => {
       mode2 = b.dataset.mode; store.set('mode', mode2);
-      applyMode(); setPage(page);
+      applyMode(); syncStage(); setPage(page);
     });
   }
   $('dlgform').addEventListener('submit', () => {
@@ -827,6 +874,7 @@
         document.fonts.load(`30px ${UI}`, 'Page'),
       ]).catch(() => {});
       applyMode();
+      syncStage();
       setPage(page);
       show('ready');
       // Sans Metricool relié, « Partager » devient le geste principal.

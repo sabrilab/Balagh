@@ -33,6 +33,16 @@ mot récité s'illumine. La transcription ne fait que déplacer le surlignage :
 le texte affiché est toujours celui du mushaf. Toucher l'écran reste possible
 et recale le suivi au début du verset.
 
+## Page en volume (WebGL)
+
+Troisième affichage : la même page, sur la face d'une plaque à tranches dorées
+posée dans l'espace (Three.js, `src/jour/volume.mjs`, chargé à la demande).
+La caméra décrit un huit qui se répète toutes les 21 s ; le décor (anneaux
+d'étoiles à huit branches, rayons en φⁿ, décalés de l'angle d'or) tourne d'un
+huitième de tour par cycle et retombe donc sur lui-même : la vidéo boucle.
+Les périodes 21, 13 et 8 s sont des nombres de Fibonacci consécutifs. C'est
+le canvas WebGL qui est enregistré dans ce mode.
+
 ## Déroulé
 
 1. La page du jour s'affiche ; les flèches permettent d'en choisir une autre.

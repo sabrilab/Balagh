@@ -196,6 +196,14 @@ const blobJs = blobBundle.outputFiles[0].text;
 const blobName = `blob-client-${hash(blobJs)}.js`;
 await writeFile(join(PUB, 'assets', blobName), blobJs);
 
+const volBundle = await esbuild({
+  entryPoints: [join(ROOT, 'src', 'jour', 'volume.mjs')],
+  bundle: true, format: 'esm', platform: 'browser', minify: true, write: false, legalComments: 'none',
+});
+const volJs = volBundle.outputFiles[0].text;
+const volName = `jour-volume-${hash(volJs)}.js`;
+await writeFile(join(PUB, 'assets', volName), volJs);
+
 const [jourHtml, jourCss, jourJs] = await Promise.all([
   read('src/jour/index.html'), read('src/jour/jour.css'), read('src/jour/jour.js'),
 ]);
@@ -203,6 +211,7 @@ const jourDoc = fill(jourHtml, [
   ['%%FONTS%%', `/assets/${fontsName}`],
   ['/*%%CSS%%*/', jourCss],
   ['%%DATA_URL%%', `/assets/${dataName}`],
+  ['%%VOLUME%%', `/assets/${volName}`],
   ['/*%%JS%%*/', `window.__BLOB_CLIENT__=${JSON.stringify('/assets/' + blobName)};\n${jourJs.replace(/<\/script/gi, '<\\/script')}`],
 ]);
 assertCharset(jourDoc, 'public/jour.html');

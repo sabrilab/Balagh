@@ -18,6 +18,7 @@
 <div class="app">
   <section class="stage">
     <canvas id="cv" width="1080" height="1920" aria-label="Aperçu de la vidéo"></canvas>
+    <canvas id="gl" width="1080" height="1920" aria-label="Aperçu de la vidéo en volume" hidden></canvas>
     <div class="tapzone" id="tap" hidden>Touchez pour le verset suivant</div>
   </section>
 
@@ -38,8 +39,9 @@
     <!-- Avant l'enregistrement -->
     <div class="step" id="s-ready">
       <div class="seg" role="group" aria-label="Affichage">
-        <button type="button" data-mode="page" aria-pressed="true">Page du mushaf</button>
-        <button type="button" data-mode="verset" aria-pressed="false">Verset par verset</button>
+        <button type="button" data-mode="page" aria-pressed="true">Page</button>
+        <button type="button" data-mode="volume" aria-pressed="false">Page en volume</button>
+        <button type="button" data-mode="verset" aria-pressed="false">Verset</button>
       </div>
       <p class="hint" id="hint"></p>
       <label class="chk" id="trackl"><input type="checkbox" id="track" checked> Suivre ma voix et surligner le mot récité</label>
@@ -88,7 +90,7 @@
   </form>
 </dialog>
 
-<script>window.__QURAN_URL__ = "%%DATA_URL%%"; window.__MUSHAF__ = "/assets/mushaf";</script>
+<script>window.__QURAN_URL__ = "%%DATA_URL%%"; window.__MUSHAF__ = "/assets/mushaf"; window.__VOLUME__ = "%%VOLUME%%";</script>
 <script>/*%%JS%%*/</script>
 </body>
 </html>
