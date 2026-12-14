@@ -739,6 +739,10 @@
 
   /* ---------------------------------------------------- Enregistrement */
 
+  let micWatch = 0;
+  const getMic = () => navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
+  });
   let mic = null, actx = null, rec = null, chunks = [], wake = null, t0 = 0, clockTimer = 0, lastBlob = null, lastUrl = null;
   let timeline = [], recStart = 0, recMode = 'page', replay = null, rCtx = null, rBlob = null, rUrl = null, version = 'page';
 
@@ -754,19 +758,54 @@
     fail('');
     const mime = pickMime();
     if (mime === null || !cv.captureStream) return fail('Ce navigateur ne sait pas enregistrer de vidéo. Ouvre la page dans Safari à jour.');
+    // Le contexte audio naît dans le geste (avant toute attente) : sur iPad, un
+    // contexte créé plus tard reste suspendu et la vidéo partirait muette.
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    actx = new Ctx();
+    actx.resume().catch(() => {});
     try {
-      mic = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
-      });
+      mic = await getMic();
     } catch (e) {
+      if (actx) { actx.close(); actx = null; }
       return fail(e && e.name === 'NotAllowedError'
         ? 'Le micro est refusé. Autorise-le dans Réglages › Safari › Micro, puis réessaie.'
         : 'Aucun micro disponible.');
     }
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    actx = new Ctx();
+    if (actx.state !== 'running') await actx.resume().catch(() => {});
     const an = actx.createAnalyser(); an.fftSize = 1024;
-    actx.createMediaStreamSource(mic).connect(an);
+    // Le son de la vidéo passe par le contexte audio, pas directement par la
+    // piste du micro : si iPad coupe le micro (la reconnaissance vocale le
+    // reprend parfois), on en rouvre un et on le rebranche sur la même sortie,
+    // sans interrompre l'enregistrement.
+    const out = actx.createMediaStreamDestination();
+    let src = null;
+    const plug = (m) => {
+      if (src) { try { src.disconnect(); } catch (err) { /* déjà débranché */ } }
+      src = actx.createMediaStreamSource(m);
+      src.connect(an); src.connect(out);
+      for (const t of m.getAudioTracks()) t.onended = heal;
+    };
+    let healing = false, healedAt = 0;
+    async function heal() {
+      // Au plus une reprise toutes les 4 s : on ne se dispute pas le micro.
+      if (healing || !rec || rec.state === 'inactive' || performance.now() - healedAt < 4000) return;
+      healing = true; healedAt = performance.now();
+      try {
+        const m = await getMic();
+        if (mic) mic.getTracks().forEach((t) => { t.onended = t.onmute = null; t.stop(); });
+        mic = m; plug(m);
+        if (actx.state !== 'running') await actx.resume().catch(() => {});
+      } catch (err) { /* nouvel essai au prochain contrôle */ }
+      healing = false;
+    }
+    plug(mic);
+    let mutedFor = 0;
+    micWatch = setInterval(() => {
+      const t = mic && mic.getAudioTracks()[0];
+      mutedFor = t && t.muted ? mutedFor + 1 : 0;
+      if (!t || t.readyState === 'ended' || mutedFor >= 2) heal();
+      else if (actx && actx.state !== 'running') actx.resume().catch(() => {});
+    }, 1000);
     const buf = new Uint8Array(an.fftSize);
     const meter = () => {
       if (!actx) { level = 0; return; }
@@ -778,7 +817,7 @@
     meter();
 
     const video = cv.captureStream(30);
-    const stream = new MediaStream([...video.getVideoTracks(), ...mic.getAudioTracks()]);
+    const stream = new MediaStream([...video.getVideoTracks(), ...out.stream.getAudioTracks()]);
     const opts = { videoBitsPerSecond: 6_000_000, audioBitsPerSecond: 160_000 };
     if (mime) opts.mimeType = mime;
     rec = new MediaRecorder(stream, opts);
@@ -814,7 +853,8 @@
     const type = (rec.mimeType || 'video/mp4').split(';')[0];
     lastBlob = new Blob(chunks, { type });
     rec = null;
-    mic.getTracks().forEach((t) => t.stop()); mic = null;
+    clearInterval(micWatch);
+    if (mic) { mic.getTracks().forEach((t) => { t.onended = t.onmute = null; t.stop(); }); mic = null; }
     if (actx) { actx.close(); actx = null; }
     if (wake) { wake.release().catch(() => {}); wake = null; }
     if (lastUrl) URL.revokeObjectURL(lastUrl);
