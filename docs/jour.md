@@ -92,10 +92,21 @@ la hauteur) et les six mots suivants sont déjà visibles devant. Le rendu est d
 dans le canvas de la vidéo, donc enregistré tel quel. Avant l'enregistrement, un vol
 de démonstration tourne en boucle.
 
-- Trajectoire : « auto » alterne les variations les plus lisibles selon la page, ou
-  n° 1 à 20 au choix (mémorisé). Le fil de lumière se coupe par une case.
+- Trajectoire : « auto » alterne les trajectoires gardées selon la page, ou une au
+  choix dans la bibliothèque de styles (mémorisé). Le fil de lumière se coupe dans
+  les réglages.
+- Caméra : attachée au fil (moyenne des repères autour du point de lecture), jamais
+  au monde ; son lissage se raidit avec la vitesse, et un saut de plus de 30 unités
+  coupe avec un fondu. Elle ne peut donc pas passer derrière les lettres.
+- Banc d'essai : `node tools/vol-bench.mjs` fait voler chaque trajectoire hors écran
+  (options `N`, `PACE`, `JUMP=1`) et mesure le mot lu : à l'endroit, droit, de face,
+  taille, dans le cadre. Une trajectoire n'entre dans `VOL_OK` (`jour.js`) que si
+  tout est à 0 % avec `along`, `up` > 0,8 et `face` > 0,4. Retirées : 8, 10, 14, 15, 19.
+- Sans suivi de la voix (ou s'il se tait plus de 2,5 s), le vol avance au rythme du
+  niveau du micro. Si le micro est coupé pendant que la reconnaissance vocale
+  tourne (iPad), elle est arrêtée : le son passe avant.
 - Terre et Lune : cartes NASA (via les exemples de three.js) dans `data/space/`,
   copiées vers `/assets/space/`.
-- Les volumes des mots se fabriquent à la demande, deux par image, autour de la voix,
+- Les volumes des mots se fabriquent à la demande, un par image, autour de la voix,
   et ceux qui sont loin derrière sont libérés.
 - Sans WebGL : les mots restent à plat, en perspective.

@@ -60,13 +60,21 @@
   /* « Le verset en vol » : les mots de la page volent en 3D sur une
      trajectoire organique, et la caméra avance au rythme de la voix. Le
      module (three.js) n'est chargé qu'en choisissant ce mode. */
-  const VOL_AUTO = [4, 2, 17, 11, 19, 1, 9, 5, 18, 8];   // variations les plus lisibles, en alternance
+  // Trajectoires gardées : celles qui passent le banc d'essai (docs/jour.md) sans
+  // aucun mot à l'envers, penché, de profil ou coupé, même quand la voix saute
+  // des mots. Les n° 8, 10, 14, 15 et 19 ont été retirées.
+  const VOL_OK = [1, 2, 3, 4, 5, 6, 7, 9, 11, 12, 13, 16, 17, 18, 20];
+  const VOL_AUTO = [4, 2, 17, 12, 5, 1, 9, 3, 18, 6, 13, 20, 7, 16, 11];   // en alternance, d'un jour à l'autre
+  let volMod = null;
   let vol = null, volLoading = null, volKey = '', volLine = store.get('volLine', true), volVar = store.get('volVar', 0);
+  if (!VOL_OK.includes(volVar)) volVar = 0;
   const volVariant = () => volVar || VOL_AUTO[(page - 1) % VOL_AUTO.length];
   function ensureVol() {
     if (vol) return Promise.resolve(vol);
     if (!volLoading) {
       volLoading = import(window.__VOL__).then((m) => {
+        volMod = m;
+        window.__volStat = () => vol && vol.stat;
         const T = `${window.__SPACE__}/`;
         vol = m.createVol({ day: T + 'earth_atmos_2048.jpg', night: T + 'earth_lights_2048.png', spec: T + 'earth_specular_2048.jpg', clouds: T + 'earth_clouds_1024.jpg', moon: T + 'moon_1024.jpg' });
         return vol;
@@ -444,6 +452,7 @@
 
   /** Curseur du vol : la voix pendant l'enregistrement ; avant, une démonstration lente. */
   function volCursor(now) {
+    if (window.__volTest != null) return window.__volTest;
     if (mode === 'rec') return cursor;
     const n = expectedList.cache || (expectedList.cache = { p: -1, n: 0 });
     if (n.p !== page) { n.p = page; n.n = expectedList().length; }
@@ -454,18 +463,46 @@
     return c;
   }
 
+  /* Finesse adaptative : si les images mettent plus de 45 ms en moyenne (moins
+     de 22 par seconde), la scène est calculée un cran moins fine. */
+  let volQ = 1, volFrames = 0, volSum = 0, volPrev = 0;
+  function volQuality(now) {
+    const dt = now - volPrev; volPrev = now;
+    if (dt > 0 && dt < 400) { volSum += dt; volFrames++; }
+    if (volFrames >= 50) {
+      if (volSum / volFrames > 45 && volQ > 0.5 && !window.__volNoAdapt) volQ = Math.max(0.5, volQ * 0.82);
+      volFrames = 0; volSum = 0;
+    }
+    return volQ;
+  }
+
   function drawVol(now) {
     const it = items[cur];
+    const sc = $('scene');
     if (!vol || !vol.ready || !sheet || sheet.p !== page) {
       g.fillStyle = '#02040A'; g.fillRect(0, 0, W, H);
       g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = C.sub; g.font = `36px ${UI}`;
       g.fillText('Préparation du vol…', W / 2, 960);
+      // Le même message sur la scène plein écran (la vidéo n'est qu'une vignette).
+      const k = Math.min(window.devicePixelRatio || 1, 1.5);
+      const w = Math.round(innerWidth * k), h = Math.round(innerHeight * k);
+      if (sc.width !== w || sc.height !== h) { sc.width = w; sc.height = h; }
+      const s2 = sc.getContext('2d');
+      s2.fillStyle = '#02040A'; s2.fillRect(0, 0, w, h);
+      s2.textAlign = 'center'; s2.textBaseline = 'middle'; s2.fillStyle = C.sub; s2.font = `${Math.round(17 * k)}px ${UI}`;
+      s2.fillText('Préparation du vol…', w / 2, h / 2);
+      volFrames = 0;
       return;
     }
     // La scène se dessine à la taille de l'écran (plein écran), puis le cadre
     // 9:16 du centre est recopié dans la vidéo, à laquelle on ajoute les textes.
-    const sc = $('scene');
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    // Pendant l'enregistrement, on vise un cadre de 1920 px de haut pour que la
+    // vidéo soit nette (sinon elle serait agrandie), dans la limite de 3,6
+    // millions de pixels ; et si l'appareil peine, la finesse baisse d'un cran.
+    const fitH = Math.min(innerHeight, innerWidth * H / W);
+    let dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    if (mode === 'rec') dpr = Math.max(dpr, Math.min(H / fitH, Math.sqrt(3.6e6 / (innerWidth * innerHeight))));
+    dpr *= volQuality(now);
     const SWp = Math.max(320, Math.round(innerWidth * dpr)), SHp = Math.max(320, Math.round(innerHeight * dpr));
     if (sc.width !== SWp || sc.height !== SHp) { sc.width = SWp; sc.height = SHp; }
     let cw, ch;
@@ -551,7 +588,7 @@
     const it = items[cur];
     if (!it || !expected.length) return;
     const j = expected.findIndex((e) => (it.kind === 'basmala' ? e.a === 0 && e.s === it.s : e.s === it.s && e.a === it.a));
-    if (j >= 0) { pos = j; target = j; cursor = j; heardAt = performance.now(); }
+    if (j >= 0) { pos = j; target = j; cursor = j; heardAt = performance.now(); showVerseOf.s = it.s; showVerseOf.a = it.kind === 'basmala' ? 0 : it.a; }
   }
 
   /* ------------------------------------------------ Suivi de la voix */
@@ -572,9 +609,22 @@
   // cadence, parce que la reconnaissance arrive avec un temps de retard.
   let target = 0, heardAt = 0, pace = 1.2, cursor = 0, lastT = 0;
   let glyphIndex = new Map();     // "s:a:k" -> rang du mot dans la page
+  let noise = 1;                  // bruit de fond du micro, pour distinguer la voix du silence
 
   function stepCursor(now) {
     const dt = Math.min(0.1, (now - (lastT || now)) / 1000); lastT = now;
+    if (mode === 'rec' && recMode === 'vol' && expected.length && (!sr || now - heardAt > 2500)) {
+      // En vol, sans reconnaissance vocale (coupée, absente, ou muette depuis
+      // un moment), le vol avance au rythme de la voix : il glisse tant que
+      // l'on récite et s'arrête dans les silences. Un toucher le recale.
+      noise = Math.min(level, noise + dt * 0.01);
+      if (level > Math.max(0.025, noise * 2.5) && cursor < expected.length) {
+        cursor = Math.min(expected.length, cursor + dt * (sr ? 0.8 : 1.05));
+        if (sr) { pos = Math.max(pos, Math.floor(cursor) - 3); target = Math.max(target, Math.floor(cursor) - 3); }
+        showVerseOf(expected[Math.min(expected.length - 1, Math.floor(cursor))]);
+      }
+      return;
+    }
     if (!sr || !target) return;
     const ahead = Math.min(0.9, pace * (now - heardAt) / 1000);
     const goal = Math.min(expected.length, target + ahead);
@@ -622,7 +672,7 @@
 
   function buildExpected() {
     expected = expectedList();
-    pos = 0; heard = null; target = 0; cursor = 0; pace = 1.2;
+    pos = 0; heard = null; target = 0; cursor = 0; pace = 1.2; heardAt = performance.now(); showVerseOf.s = showVerseOf.a = -1;
     glyphIndex = new Map();
     expected.forEach((e, i) => glyphIndex.set(`${e.s}:${e.a}:${e.k}`, i));
   }
@@ -654,6 +704,12 @@
       if (target > 0 && dt > 0.05 && dt < 8) pace = Math.min(3, Math.max(0.4, pace * 0.7 + ((p - target) / dt) * 0.3));
       target = p; heardAt = now;
     }
+    showVerseOf(e);
+  }
+  /** Affiche le verset auquel appartient le mot `e` (traduction, référence). */
+  function showVerseOf(e) {
+    if (!e || (showVerseOf.s === e.s && showVerseOf.a === e.a)) return;
+    showVerseOf.s = e.s; showVerseOf.a = e.a;
     const idx = items.findIndex((it) => (e.a === 0 ? it.kind === 'basmala' && it.s === e.s : it.kind === 'verse' && it.s === e.s && it.a === e.a));
     if (idx > 0 && idx !== cur) go(idx);
   }
@@ -714,6 +770,7 @@
     items = buildItems(page);
     cur = 0; prevIdx = 0; switchedAt = performance.now() - 1000;
     layoutCache.clear();
+    buildExpected();   // les touchers déplacent le vol même sans suivi de la voix
     if (pageLike() && (!sheet || sheet.p !== page)) loadSheet(page).catch(() => fail('Impossible de charger la page du mushaf.'));
     else prepVol();
     const di = dayIndex();
@@ -732,12 +789,24 @@
     'Roulis', 'Montée douce', 'Arcs de Fibonacci', 'Pétales', 'Rasant', 'Vue haute', 'Hélice qui respire', 'Spirale inclinée', 'Torsade', 'Grande spirale'];
   function renderLib() {
     const cur = mode2 === 'vol' ? `vol:${volVar}` : mode2;
-    const card = (key, name, sub, cls) => `<button type="button" class="card ${cls || ''}" data-style="${key}" aria-pressed="${key === cur}"><i></i><b>${name}</b><span>${sub}</span></button>`;
+    // Vignette : le vrai tracé de la trajectoire, du trait fin (loin) au trait épais (près).
+    const trace = (n) => {
+      if (!volMod) return '';
+      const P = volMod.pathPreview(n, 72).map(([x, y]) => [(8 + x * 84).toFixed(1), (6 + y * 50.5).toFixed(1)]);
+      let out = '';
+      for (let k = 0; k < 4; k++) {
+        const seg = P.slice(k * 18, k * 18 + 19).map((q) => q.join(',')).join(' ');
+        out += `<polyline points="${seg}" fill="none" stroke="#F1D594" stroke-opacity="${0.35 + k * 0.2}" stroke-width="${0.7 + k * 0.5}" stroke-linecap="round" stroke-linejoin="round"/>`;
+      }
+      const e = P[P.length - 1];
+      return `<svg viewBox="0 0 100 62.5" aria-hidden="true">${out}<circle cx="${e[0]}" cy="${e[1]}" r="2.6" fill="#fff"/></svg>`;
+    };
+    const card = (key, name, sub, cls, n) => `<button type="button" class="card ${cls || ''}" data-style="${key}" aria-pressed="${key === cur}"><i>${n ? trace(n) : ''}</i><b>${name}</b><span>${sub}</span></button>`;
     $('libgrid').innerHTML = [
-      card('vol:0', 'En vol', `Automatique · n° ${VOL_AUTO[(page - 1) % VOL_AUTO.length]} aujourd’hui`, 'v'),
+      card('vol:0', 'En vol', `Automatique · n° ${VOL_AUTO[(page - 1) % VOL_AUTO.length]} aujourd’hui`, 'v', VOL_AUTO[(page - 1) % VOL_AUTO.length]),
       card('page', 'Page du mushaf', 'La page imprimée, mot à mot', 'p'),
       card('verset', 'Un verset par écran', 'Avec la traduction', 'p'),
-      ...VOL_NAMES.map((n, i) => card(`vol:${i + 1}`, n, `Vol n° ${i + 1}`, `v v${(i % 5) + 1}`)),
+      ...VOL_OK.map((n) => card(`vol:${n}`, VOL_NAMES[n - 1], `Vol n° ${n}`, `v v${(n % 5) + 1}`, n)),
     ].join('');
   }
 
@@ -825,18 +894,34 @@
       healing = false;
     }
     plug(mic);
-    let mutedFor = 0;
+    // Le son d'abord. Un vrai micro n'envoie jamais un silence numérique
+    // parfait : si le signal est nul, coupé ou terminé, le micro a été pris. Sur
+    // iPad, c'est la reconnaissance vocale qui le prend ; on l'arrête alors pour
+    // de bon (le vol suit le rythme de la voix à la place) et on rouvre le micro.
+    let mutedFor = 0, deadFor = 0, heardSound = false;
+    noise = 1;
     micWatch = setInterval(() => {
       const t = mic && mic.getAudioTracks()[0];
       mutedFor = t && t.muted ? mutedFor + 1 : 0;
-      if (!t || t.readyState === 'ended' || mutedFor >= 2) heal();
+      const live = document.visibilityState === 'visible' && actx && actx.state === 'running';
+      deadFor = heardSound || !live ? 0 : deadFor + 1; heardSound = false;
+      const lost = !t || t.readyState === 'ended' || mutedFor >= 2 || deadFor >= 3;
+      if (lost && sr) {
+        stopTracking();
+        trackOn = false; store.set('track', false); $('track').checked = false;
+        $('vpos').textContent = 'Le suivi de la voix coupait le micro : il est arrêté, le son passe avant. '
+          + (mode2 === 'vol' ? 'Le vol suit le rythme de ta voix.' : 'Touche l’écran à chaque fin de verset.');
+        healedAt = 0;
+      }
+      if (lost) heal();
       else if (actx && actx.state !== 'running') actx.resume().catch(() => {});
     }, 1000);
-    const buf = new Uint8Array(an.fftSize);
+    const buf = new Float32Array(an.fftSize);
     const meter = () => {
       if (!actx) { level = 0; return; }
-      an.getByteTimeDomainData(buf);
-      let s = 0; for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; s += v * v; }
+      an.getFloatTimeDomainData(buf);
+      let s = 0; for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i];
+      if (s > 0) heardSound = true;
       level = level * 0.85 + Math.min(1, Math.sqrt(s / buf.length) * 4) * 0.15;
       requestAnimationFrame(meter);
     };
@@ -1135,6 +1220,7 @@
   function openDlg() {
     $('code').value = store.get('code', '');
     $('trad').checked = showFr;
+    $('track').checked = trackOn;
     fetch('/api/jour/envoyer').then((r) => r.json()).then((j) => {
       $('cfg').textContent = j.configured
         ? `Metricool est relié. Réseaux : ${j.networks.join(', ')}.`
@@ -1165,7 +1251,11 @@
     $('track').disabled = true; $('track').checked = false; trackOn = false;
     $('trackl').lastChild.textContent = ' Suivi de la voix indisponible sur ce navigateur';
   }
-  $('styles').addEventListener('click', () => { renderLib(); $('lib').showModal(); });
+  $('styles').addEventListener('click', () => {
+    renderLib(); $('lib').showModal();
+    // Les tracés des trajectoires arrivent avec le module 3D.
+    if (!volMod) ensureVol().then(() => { if ($('lib').open) renderLib(); }).catch(() => {});
+  });
   $('libx').addEventListener('click', () => $('lib').close());
   $('lib').addEventListener('click', (e) => { if (e.target === $('lib')) $('lib').close(); });
   $('libgrid').addEventListener('click', (e) => {
@@ -1175,6 +1265,7 @@
     mode2 = m; store.set('style', mode2);
     if (m === 'vol') { volVar = Number(v) || 0; store.set('volVar', volVar); }
     applyMode(); setPage(page); prepVol();
+    $('lib').close();
   });
   $('vline').addEventListener('change', () => { volLine = $('vline').checked; store.set('volLine', volLine); });
 

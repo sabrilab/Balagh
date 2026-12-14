@@ -87,11 +87,6 @@
     <button type="button" class="round" id="libx" aria-label="Fermer">×</button>
   </div>
   <div class="libgrid" id="libgrid"></div>
-  <h3>Options</h3>
-  <label class="chk" id="trackl"><input type="checkbox" id="track" checked> Suivre ma voix et surligner le mot récité</label>
-  <label class="chk"><input type="checkbox" id="vline" checked> Fil de lumière sous le verset</label>
-  <p class="hint" id="hint"></p>
-  <div class="strip" id="strip" aria-label="Progression"></div>
 </dialog>
 
 <dialog id="dlg">
@@ -101,6 +96,11 @@
     <label class="lbl" for="code">Code d'accès</label>
     <input id="code" type="password" autocomplete="current-password" inputmode="text">
     <label class="chk"><input type="checkbox" id="trad" checked> Afficher la traduction française (Hamidullah)</label>
+    <label class="chk" id="trackl"><input type="checkbox" id="track" checked> Suivre ma voix, mot à mot</label>
+    <label class="chk"><input type="checkbox" id="vline" checked> Fil de lumière sous le verset (en vol)</label>
+    <p class="hint" id="hint"></p>
+    <h3>Mes 30 jours</h3>
+    <div class="strip" id="strip" aria-label="Progression"></div>
     <div class="ctl"><button class="big" value="ok">Enregistrer</button><button class="ghost" value="cancel">Fermer</button></div>
   </form>
 </dialog>

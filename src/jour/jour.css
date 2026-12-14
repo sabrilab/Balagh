@@ -41,8 +41,9 @@ body.vol .amb{display:none}
 .stage{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
 .stage canvas{pointer-events:auto;height:calc(100dvh - 230px - env(safe-area-inset-top) - env(safe-area-inset-bottom));width:auto;aspect-ratio:9/16;max-width:92vw;border-radius:30px;display:block;
   box-shadow:0 0 0 1px rgba(255,255,255,.14),0 0 0 7px rgba(255,255,255,.04),0 0 0 8px rgba(255,255,255,.09),0 40px 90px rgba(0,0,0,.6)}
-body.vol .stage{inset:auto;left:calc(env(safe-area-inset-left) + 18px);bottom:calc(env(safe-area-inset-bottom) + 18px)}
-body.vol .stage canvas#cv{height:auto;width:84px;border-radius:14px;opacity:.92;box-shadow:0 0 0 1px rgba(255,255,255,.22),0 10px 30px rgba(0,0,0,.5)}
+body.vol .stage{inset:auto;left:calc(env(safe-area-inset-left) + 16px);top:calc(env(safe-area-inset-top) + 16px)}
+body.vol .app:not(.recording) .stage{display:none}
+body.vol .stage canvas#cv{pointer-events:none;height:auto;width:72px;border-radius:14px;opacity:.92;box-shadow:0 0 0 1px rgba(255,255,255,.22),0 10px 30px rgba(0,0,0,.5)}
 .tapzone{position:fixed;inset:0;z-index:0;display:flex;align-items:center;justify-content:center;color:transparent;user-select:none;-webkit-user-select:none;pointer-events:auto}
 
 /* En haut : la page du jour */
@@ -87,6 +88,7 @@ h3{font:500 13px/1.2 'IBM Plex Sans',sans-serif;margin:22px 0 4px;color:var(--su
 .card:active{transform:scale(.97)}
 .card i{display:block;width:100%;aspect-ratio:16/10;border-radius:13px;margin-bottom:8px;
   background:radial-gradient(60% 80% at 70% 120%,rgba(90,140,255,.55),transparent 60%),radial-gradient(40% 50% at 30% 30%,rgba(241,213,148,.5),transparent 70%),#050A16}
+.card i svg{display:block;width:100%;height:100%}
 .card.p i{background:linear-gradient(160deg,#1A2440,#0B1220);box-shadow:inset 0 0 0 1px rgba(210,172,98,.35)}
 .card.v2 i{background:radial-gradient(70% 70% at 20% 110%,rgba(90,140,255,.55),transparent 60%),radial-gradient(30% 40% at 70% 40%,rgba(241,213,148,.55),transparent 70%),#050A16}
 .card.v3 i{background:radial-gradient(50% 50% at 80% 20%,rgba(255,240,210,.5),transparent 60%),radial-gradient(40% 50% at 30% 60%,rgba(241,213,148,.45),transparent 70%),#050A16}
@@ -103,7 +105,7 @@ h3{font:500 13px/1.2 'IBM Plex Sans',sans-serif;margin:22px 0 4px;color:var(--su
 .round:active,.round:hover:not(:disabled){transform:scale(1.07)}
 .round:disabled{opacity:.35}
 
-.strip{display:grid;grid-template-columns:repeat(28,minmax(0,1fr));gap:3px;margin-top:14px}
+.strip{display:grid;grid-template-columns:repeat(15,minmax(0,1fr));gap:4px}
 .strip i{aspect-ratio:1;border-radius:3px;background:rgba(255,255,255,.08)}
 .strip i.d{background:linear-gradient(160deg,var(--gold2),var(--gold));box-shadow:0 0 6px rgba(210,172,98,.5)}
 .strip i.t{box-shadow:inset 0 0 0 1.5px var(--ink)}
@@ -166,6 +168,7 @@ dialog{color:var(--ink);border:0;border-radius:28px;padding:24px;width:min(440px
   box-shadow:inset 0 1px 0 rgba(255,255,255,.25),inset 0 0 0 1px var(--edge),0 30px 80px rgba(0,0,0,.6)}
 dialog::backdrop{background:rgba(2,4,10,.45);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 dialog form{display:flex;flex-direction:column;gap:14px}
+dialog form h3{margin:6px 0 -6px}
 dialog p{margin:0;color:var(--sub)}
 
 .relief{display:grid;gap:10px;padding:14px;border-radius:20px;background:rgba(255,255,255,.04);box-shadow:inset 0 0 0 1px rgba(255,255,255,.07);color:var(--sub);font-size:15px;line-height:1.45}
@@ -173,6 +176,11 @@ dialog p{margin:0;color:var(--sub)}
 .relief .bar{height:6px;border-radius:3px;background:rgba(243,238,226,.12);overflow:hidden}
 .relief .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--gold),var(--gold2));transition:width .3s}
 
+@media(max-width:520px){
+  .kick{display:none}
+  .pill{min-width:0;flex:1;padding:0 12px}
+  .bar{gap:10px;width:100%}
+}
 @media(orientation:portrait){
   .sheet{top:auto;left:calc(env(safe-area-inset-left) + 14px);right:calc(env(safe-area-inset-right) + 14px);width:auto;max-height:62dvh}
 }

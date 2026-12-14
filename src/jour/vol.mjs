@@ -28,6 +28,8 @@ const rng = (seed) => { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) 
 const smooth = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
 
 const GAP = 0.34, LEAD = 5, TAIL = 9;
+const CUT = 30;          // au-delà de cette distance sur le fil, la caméra coupe au lieu de voler
+const RIG = [[-2.4, 1 / 9], [-1.2, 2 / 9], [0, 3 / 9], [1.2, 2 / 9], [2.4, 1 / 9]];
 const AHEAD = 6;        // mots déjà visibles devant la voix
 const BEHIND = 40;      // au-delà, les volumes des mots passés sont libérés
 
@@ -125,6 +127,23 @@ function sunSprite(S) {
 
 export const VARIATIONS = 20;
 
+/** Dessin de la trajectoire n° i (1 à 20), pour la bibliothèque : points [x, y] entre 0 et 1. */
+export function pathPreview(i, n = 90) {
+  const v = VARS[(i - 1) % VARIATIONS], P = [];
+  for (let j = 0; j <= n; j++) {
+    let p = v.F(0.06 + 0.94 * j / n);
+    if (v.tilt) p = [p[0], p[1] * Math.cos(v.tilt) - p[2] * Math.sin(v.tilt), p[1] * Math.sin(v.tilt) + p[2] * Math.cos(v.tilt)];
+    P.push(p);
+  }
+  // Vue de trois quarts : les deux axes les plus étendus, le troisième en fuite.
+  const ext = [0, 1, 2].map((a) => Math.max(...P.map((p) => p[a])) - Math.min(...P.map((p) => p[a])));
+  const ord = [0, 1, 2].sort((a, b) => ext[b] - ext[a]);
+  const Q = P.map((p) => [p[ord[0]] + p[ord[2]] * 0.45, p[ord[1]] + p[ord[2]] * 0.3]);
+  const x0 = Math.min(...Q.map((q) => q[0])), x1 = Math.max(...Q.map((q) => q[0])), y0 = Math.min(...Q.map((q) => q[1])), y1 = Math.max(...Q.map((q) => q[1]));
+  const sc = Math.max(x1 - x0, y1 - y0) || 1;
+  return Q.map((q) => [0.5 + (q[0] - (x0 + x1) / 2) / sc, 0.5 - (q[1] - (y0 + y1) / 2) / sc]);
+}
+
 /**
  * Crée le moteur. `tex` : adresses des textures (day, night, spec, clouds, moon).
  */
@@ -134,6 +153,7 @@ export function createVol(tex) {
   const SUN = sunSprite(256);
   let S = null;            // scène de la page courante
   let GRAIN = null, grainPat = null;
+  let queue = Promise.resolve();
 
   function buildPath(v, TOTAL) {
     const M = 2400, pts = [];
@@ -142,10 +162,27 @@ export function createVol(tex) {
       if (v.tilt) p = [p[0], p[1] * Math.cos(v.tilt) - p[2] * Math.sin(v.tilt), p[1] * Math.sin(v.tilt) + p[2] * Math.cos(v.tilt)];
       pts.push(p);
     }
-    let L = 0; const cum = [0];
-    for (let i = 1; i <= M; i++) { L += len(sub(pts[i], pts[i - 1])); cum.push(L); }
-    const k = TOTAL / L;
-    return { pts: pts.map((p) => mul(p, k)), cum: cum.map((c) => c * k), M };
+    const measure = (P) => { let L = 0; const cum = [0]; for (let i = 1; i < P.length; i++) { L += len(sub(P[i], P[i - 1])); cum.push(L); } return { L, cum }; };
+    let P = pts, m = measure(P), k = TOTAL / m.L;
+    // Une page entière étire beaucoup la courbe : le cœur d'une spirale devient
+    // alors un tout petit cercle où les mots s'enroulent et deviennent
+    // illisibles. On retire les deux bouts tant que le virage est plus serré
+    // que RMIN (en largeurs de mot), puis on remet la courbe à la longueur.
+    const RMIN = 4.5;
+    const radius = (i, step) => {
+      const a = P[Math.max(0, i - step)], b = P[i], c = P[Math.min(P.length - 1, i + step)];
+      const t1 = norm(sub(b, a)), t2 = norm(sub(c, b)), d = (len(sub(b, a)) + len(sub(c, b))) / 2 * k;
+      const bend = len(sub(t2, t1));
+      return bend < 1e-6 ? Infinity : d / bend;
+    };
+    const step = 6, win = 60;
+    const calm = (i) => { for (let j = i; j <= Math.min(P.length - 1, i + win); j += step) if (radius(j, step) < RMIN) return false; return true; };
+    const calmBack = (i) => { for (let j = i; j >= Math.max(0, i - win); j -= step) if (radius(j, step) < RMIN) return false; return true; };
+    let i0 = 0, i1 = P.length - 1;
+    while (i0 < P.length * 0.45 && !calm(i0)) i0 += step;
+    while (i1 > P.length * 0.55 && !calmBack(i1)) i1 -= step;
+    if (i0 > 0 || i1 < P.length - 1) { P = P.slice(i0, i1 + 1); m = measure(P); k = TOTAL / m.L; }
+    return { pts: P.map((q) => mul(q, k)), cum: m.cum.map((c) => c * k), M: P.length - 1 };
   }
   function at(path, s) {
     const { pts, cum, M } = path;
@@ -242,11 +279,19 @@ export function createVol(tex) {
     const next = { zoom: 1, v, vi, path, words: W0, TOTAL, dust, sky, bodies, sunDir, byWi, cam: null, off: [0, 0], sm: null, lv: 0, last: 0, ready: !GL };
     S = next;
     if (GL) {
-      try {
-        await GL.setWords(fontUrl, W0.map((w) => ({ t: w.t })));
-        if (S !== next) return;
-        for (let i = 0; i < Math.min(W0.length, 10); i++) GL.build(i);
-      } catch (e) { console.warn('Volumes indisponibles : rendu à plat', e); GL = null; glFailed = true; }
+      // Une page à la fois : si on change de page pendant un chargement, les
+      // volumes de l'ancienne ne doivent jamais se glisser dans la nouvelle.
+      const job = queue.then(async () => {
+        if (S !== next || !GL) return;
+        try {
+          await GL.setWords(fontUrl, W0.map((w) => ({ t: w.t })));
+          if (S !== next) return;
+          for (let i = 0; i < Math.min(W0.length, 10); i++) GL.build(i);
+        } catch (e) { console.warn('Volumes indisponibles : rendu à plat', e); GL = null; glFailed = true; }
+      });
+      queue = job.catch(() => {});
+      await job;
+      if (S !== next) return;
     }
     next.ready = true;
   }
@@ -272,22 +317,48 @@ export function createVol(tex) {
     const cursor = Math.max(0, st.cursor || 0);
     const rd = reading(cursor);
     const sRead = rd.s;
+    // Un grand saut (retour au début, verset repris loin) : on coupe, avec un
+    // fondu, au lieu de traverser la page à toute vitesse.
+    if (S.sm != null && Math.abs(sRead - S.sm) > CUT) { S.sm = null; S.cam = null; S.cut = now; }
+    if (S.cut === -1) S.cut = now;
+    const smPrev = S.sm;
     S.sm = S.sm == null ? sRead : S.sm + (sRead - S.sm) * Math.min(1, dt * 3);
     S.lv += ((st.level || 0) - S.lv) * Math.min(1, dt * 10);
     const sc = S.sm;
+    const speed = smPrev == null ? 0 : Math.abs(sc - smPrev) / Math.max(dt, 1e-3);
+    // Mot sous la caméra (c'est le mot lu, à un souffle près : la caméra glisse).
+    let si = Math.max(0, Math.min(N - 1, S.si || 0));
+    while (si < N - 1 && W0[si + 1].s0 <= sc) si++;
+    while (si > 0 && W0[si].s0 > sc) si--;
+    S.si = si;
 
+    /* La caméra est attachée au fil, pas au monde : son repère est la moyenne
+       des repères du fil autour du point de lecture. Elle tourne donc en
+       douceur avant et après chaque virage, et ne peut jamais se retrouver
+       derrière les lettres ni les traverser, même si la voix saute des mots.
+       Le lissage dans le temps qui reste se raidit avec la vitesse : la caméra
+       n'a jamais plus d'une demi-largeur de mot de retard sur sa place. */
     const fr = frame(v, path, sc);
+    let Tm = [0, 0, 0], Um = [0, 0, 0], Pm = [0, 0, 0], Lm = [0, 0, 0];
+    for (const [d, wt] of RIG) {
+      const f2 = frame(v, path, sc + d);
+      Tm = add(Tm, mul(f2.T, wt)); Um = add(Um, mul(f2.U, wt)); Pm = add(Pm, mul(f2.P, wt));
+      Lm = add(Lm, mul(at(path, sc + d + v.ahead), wt));
+    }
+    Tm = norm(Tm); Um = sub(Um, mul(Tm, dot(Um, Tm)));
+    Um = len(Um) < 1e-3 ? fr.U : norm(Um);
+    const Bm = norm(cross(mul(Tm, -1), Um));
     let o = v.o.map((x) => x * S.zoom);
-    if (v.breatheCam) { const k = 1 + 0.55 * (0.5 + 0.5 * Math.sin(t * TAU / 13)); o = o.map((x) => x * k); }
-    let off = add(add(mul(fr.T, o[0]), mul(fr.U, o[1])), mul(fr.B, o[2] * (1 - S.lv * 0.06)));
-    if (v.orbit) off = rotAround(off, fr.U, v.orbit[0] * Math.sin(t * TAU * v.orbit[1]));
-    const C = add(fr.P, off);
-    const Lk = add(at(path, sc + v.ahead), mul(fr.U, v.lift || 0.15));
+    if (v.breatheCam) { const k = 1 + 0.25 * (0.5 + 0.5 * Math.sin(t * TAU / 13)); o = o.map((x) => x * k); }
+    let off = add(add(mul(Tm, o[0]), mul(Um, o[1])), mul(Bm, o[2] * (1 - S.lv * 0.06)));
+    if (v.orbit) off = rotAround(off, Um, Math.min(0.3, v.orbit[0]) * Math.sin(t * TAU * v.orbit[1]));
+    const C = add(Pm, off);
+    const Lk = add(Lm, mul(Um, v.lift || 0.15));
     const wu = v.worldUp == null ? 0.25 : v.worldUp;
-    const Up = norm(lerp3(fr.U, Y, wu));
+    const Up = norm(lerp3(Um, Y, wu));
     if (!S.cam) S.cam = { C, L: Lk, Up };
-    const kc = 1 - Math.exp(-dt * 2.4);
-    S.cam.C = lerp3(S.cam.C, C, kc); S.cam.L = lerp3(S.cam.L, Lk, kc * 1.3); S.cam.Up = norm(lerp3(S.cam.Up, Up, kc));
+    const kc = 1 - Math.exp(-dt * (2.4 + speed * 2));
+    S.cam.C = lerp3(S.cam.C, C, kc); S.cam.L = lerp3(S.cam.L, Lk, Math.min(1, kc * 1.3)); S.cam.Up = norm(lerp3(S.cam.Up, Up, kc));
     const fwd = norm(sub(S.cam.L, S.cam.C));
     const right = norm(cross(fwd, S.cam.Up));
     const up = cross(right, fwd);
@@ -303,10 +374,10 @@ export function createVol(tex) {
     // hauteur), et les mots autour de la voix (celui d'avant, les deux qui arrivent
     // devant) tiennent entiers dans l'image : on recentre, et si le
     // groupe est trop large, la caméra recule doucement.
-    const pr = proj(at(path, sRead));
+    const pr = proj(at(path, sc));
     if (pr[2] > 0.1) {
       let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-      const ciK = rd.i;
+      const ciK = si;
       for (let i = Math.max(0, ciK - 1); i <= Math.min(N - 1, ciK + 2); i++) {
         const w = W0[i];
         if (w.wi > cursor + AHEAD - 1.5) continue;    // pas encore apparu
@@ -334,6 +405,20 @@ export function createVol(tex) {
       S.off[1] += (want[1] - S.off[1]) * Math.min(1, dt * 2.6);
     }
     const ox = S.off[0], oy = S.off[1];
+    {
+      // Mesures du cadrage du mot lu (banc d'essai des trajectoires).
+      const w = W0[si], F2 = frame(v, path, w.c);
+      const a = proj(add(F2.P, mul(F2.T, -w.w / 2))), b = proj(add(F2.P, mul(F2.T, w.w / 2))), c = proj(F2.P), d = proj(add(F2.P, mul(F2.U, 0.3)));
+      const wpx = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      S.stat = {
+        width: wpx / SW,                                         // largeur du mot / largeur de la vidéo
+        along: wpx ? (a[0] - b[0]) / wpx : 0,                    // 1 = se lit bien de droite à gauche
+        upright: (c[1] - d[1]) / (Math.hypot(d[0] - c[0], d[1] - c[1]) || 1),   // 1 = bien droit
+        facing: dot(F2.B, norm(sub(Cc, F2.P))),                  // 1 = de face
+        inside: Math.min(a[0] + ox - SX, SX + SW - (a[0] + ox), b[0] + ox - SX, SX + SW - (b[0] + ox)) / SW,
+        depth: c[2], em: wpx / SW / w.w,
+      };
+    }
 
     g.save();
     g.setTransform(1, 0, 0, 1, 0, 0);
@@ -441,15 +526,15 @@ export function createVol(tex) {
         const inside = Math.min(x - bx - m, bx + bw - m - x, y - SY - SH * 0.1, SY + SH * 0.86 - y);
         edge = Math.min(edge, q[2] < 0.35 ? 0 : smooth(inside / (SW * 0.06)));
       }
-      if (i >= ci && i <= ci + 2) edge = Math.max(edge, 0.85);   // le mot lu et les suivants ne s'éteignent jamais
+      if ((i >= ci && i <= ci + 2) || (i >= si && i <= si + 1)) edge = Math.max(edge, 0.85);   // le mot lu et les suivants ne s'éteignent jamais
       if (edge <= 0.001) continue;
       list.push({ i, z: p0[2], O, F2, reveal, d, edge });
     }
     if (GL) {
       // Volumes à fabriquer : d'abord le plus proche de la voix, deux par image.
       let made = 0;
-      for (let i = ci; i <= Math.min(N - 1, ci + AHEAD + 10) && made < 2; i++) if (!GL.built(i)) { GL.build(i); made++; }
-      for (let i = ci - 1; i >= Math.max(0, ci - 30) && made < 2; i--) if (!GL.built(i)) { GL.build(i); made++; }
+      for (let i = ci; i <= Math.min(N - 1, ci + AHEAD + 10) && made < 1; i++) if (!GL.built(i)) { GL.build(i); made++; }
+      for (let i = ci - 1; i >= Math.max(0, ci - 30) && made < 1; i--) if (!GL.built(i)) { GL.build(i); made++; }
       for (let i = 0; i < ci - BEHIND; i++) GL.drop(i);
       const ws = new Array(N);
       for (const it of list) {
@@ -490,6 +575,10 @@ export function createVol(tex) {
       S.vigH = H * 1e5 + W;
     }
     g.globalAlpha = 1; g.fillStyle = S.vig; g.fillRect(0, 0, W, H);
+    if (S.cut != null) {
+      const a = 1 - (now - S.cut) / 420;
+      if (a > 0) { g.globalAlpha = a * a; g.fillStyle = '#02040A'; g.fillRect(0, 0, W, H); } else S.cut = null;
+    }
     if (!GRAIN) {
       GRAIN = document.createElement('canvas'); GRAIN.width = GRAIN.height = 256;
       const gx = GRAIN.getContext('2d'), im = gx.createImageData(256, 256), r = rng(5);
@@ -505,11 +594,12 @@ export function createVol(tex) {
   }
 
   /** Repart du début (au lancement de l'enregistrement). */
-  function reset() { if (S) { S.cam = null; S.sm = null; S.off = [0, 0]; S.last = 0; S.zoom = 1; } }
+  function reset() { if (S) { S.cam = null; S.sm = null; S.off = [0, 0]; S.last = 0; S.zoom = 1; S.cut = -1; } }
 
   return {
     setPage, draw, reset,
     get ready() { return Boolean(S && S.ready); },
     get gl() { return Boolean(GL) && !glFailed; },
+    get stat() { return S && S.stat; },
   };
 }
