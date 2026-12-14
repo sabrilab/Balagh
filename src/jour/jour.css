@@ -53,3 +53,8 @@ dialog p{margin:0;color:var(--sub)}
   canvas{height:56dvh}
   .panel{padding:20px}
 }
+
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:14px;background:var(--bg2)}
+.seg button{min-height:48px;border-radius:10px;color:var(--sub);font-size:15px}
+.seg button[aria-pressed=true]{background:var(--gold);color:#17120a;font-weight:500}
+@media(orientation:portrait){.app.recording canvas{height:78dvh}}

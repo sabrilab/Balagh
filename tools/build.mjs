@@ -207,6 +207,8 @@ const jourDoc = fill(jourHtml, [
 ]);
 assertCharset(jourDoc, 'public/jour.html');
 await writeFile(join(PUB, 'jour.html'), jourDoc);
+// Mushaf QPC V1 : mises en page et polices par page, chargées à la demande.
+await cp(join(ROOT, 'data', 'mushaf'), join(PUB, 'assets', 'mushaf'), { recursive: true });
 await writeFile(join(PUB, 'jour.webmanifest'), JSON.stringify({
   name: 'Une page par jour',
   short_name: 'Page du jour',

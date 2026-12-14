@@ -32,6 +32,8 @@
   let mode = 'ready';           // ready | rec | done
   let level = 0;
   let showFr = store.get('trad', true);
+  let mode2 = store.get('mode', 'page');   // page : la vraie page du mushaf ; verset : un verset par écran
+  let sheet = null;             // mise en page QPC de la page courante
 
   const cv = $('cv');
   const g = cv.getContext('2d');
@@ -62,7 +64,7 @@
       if (a === 1 && surah(s).pre) out.push({ kind: 'basmala', s });
       const v = versesOf(s);
       const words = arWords(v.ar[a - 1]);
-      if (words.length <= LONG) out.push({ kind: 'verse', s, a, ar: v.ar[a - 1], fr: v.fr[a - 1] });
+      if (words.length <= LONG || mode2 === 'page') out.push({ kind: 'verse', s, a, ar: v.ar[a - 1], fr: v.fr[a - 1] });
       else {
         // Verset trop long pour un écran : découpé en parties, de préférence
         // juste après un signe de pause, et sans traduction (elle ne se
@@ -221,6 +223,103 @@
     g.restore();
   }
 
+  /* --------------------------------------------- Page du mushaf (QPC V1) */
+
+  const MUSHAF = window.__MUSHAF__;
+  const pad3 = (n) => String(n).padStart(3, '0');
+  const fontsReady = {};
+  function face(name, file) {
+    if (!fontsReady[name]) {
+      const f = new FontFace(name, `url(${MUSHAF}/fonts/${file})`);
+      fontsReady[name] = f.load().then((ff) => { document.fonts.add(ff); return true; });
+    }
+    return fontsReady[name];
+  }
+
+  async function loadSheet(p) {
+    const name = `QPC1_p${pad3(p)}`;
+    const [data] = await Promise.all([
+      fetch(`${MUSHAF}/pages/${pad3(p)}.json`).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }),
+      face(name, `p${pad3(p)}.woff2`), face('QPC1_BSML', 'bsml.ttf'), face('QPC_SURAHS', 'surahs.ttf'),
+    ]);
+    if (p !== page) return;
+    // Taille commune : la ligne la plus large tient dans le cadre.
+    const BOXW = 940, special = p <= 2;
+    g.font = `100px ${name}`;
+    const gap0 = special ? 26 : 12;
+    let widest = 0;
+    for (const l of data.l) {
+      if (!l.w) continue;
+      const wsum = l.w.reduce((t, w) => t + g.measureText(w[0]).width, 0) + gap0 * (l.w.length - 1);
+      widest = Math.max(widest, wsum);
+    }
+    const size = Math.min(special ? 76 : 64, Math.floor(100 * BOXW / widest));
+    g.font = `${size}px ${name}`;
+    const lines = data.l.map((l) => {
+      if (!l.w) return l;
+      const widths = l.w.map((w) => g.measureText(w[0]).width);
+      return { w: l.w, widths, sum: widths.reduce((a, b) => a + b, 0) };
+    });
+    sheet = { p, name, size, lines, special };
+  }
+
+  function drawPage() {
+    if (!sheet || sheet.p !== page) {
+      g.textAlign = 'center'; g.fillStyle = C.sub; g.font = `36px ${UI}`;
+      g.fillText('Chargement de la page…', W / 2, 960);
+      return;
+    }
+    const it = items[cur] || {};
+    const hiS = it.kind === 'verse' ? it.s : -1, hiA = it.kind === 'verse' ? it.a : -1;
+    const hiB = it.kind === 'basmala' ? it.s : -1;
+    const { name, size, lines, special } = sheet;
+    const top = 400, bottom = 1590, X1 = W - 70, BOXW = 940;
+    const pitch = special ? Math.min(118, (bottom - top) / lines.length) : (bottom - top) / 15;
+    let y = special ? (top + bottom) / 2 - (pitch * lines.length) / 2 + pitch / 2 : top + pitch / 2;
+
+    // Cadre du mushaf.
+    g.strokeStyle = 'rgba(201,162,92,.55)'; g.lineWidth = 2;
+    g.strokeRect(40, top - 34, W - 80, bottom - top + 68);
+    g.strokeStyle = 'rgba(201,162,92,.25)'; g.lineWidth = 1;
+    g.strokeRect(50, top - 24, W - 100, bottom - top + 48);
+
+    g.textBaseline = 'middle';
+    let nextSurah = 0;
+    for (const l of lines) {
+      if (l.h) {
+        nextSurah = l.h;
+        g.strokeStyle = C.gold; g.lineWidth = 2;
+        const hy = y - pitch * 0.36, hh = pitch * 0.72;
+        g.strokeRect(70, hy, W - 140, hh);
+        g.fillStyle = 'rgba(201,162,92,.08)'; g.fillRect(70, hy, W - 140, hh);
+        g.textAlign = 'center'; g.fillStyle = C.gold;
+        // La police compose le nom calligraphié à partir du numéro « 003 ».
+        g.direction = 'ltr';
+        g.font = `${Math.round(pitch * 1.25)}px QPC_SURAHS`;
+        g.fillText(pad3(l.h), W / 2, y + 4);
+      } else if (l.b) {
+        g.textAlign = 'center';
+        g.fillStyle = hiB === nextSurah ? C.gold : C.ink;
+        g.font = `${Math.round(size * 0.9)}px QPC1_BSML`;
+        g.fillText(l.b, W / 2, y);
+      } else {
+        g.font = `${size}px ${name}`;
+        g.textAlign = 'right';
+        const n = l.w.length;
+        const gap = special ? size * 0.3 : n > 1 ? (BOXW - l.sum) / (n - 1) : 0;
+        let x = special ? W / 2 + (l.sum + gap * (n - 1)) / 2 : X1;
+        if (!special && n === 1) x = W / 2 + l.sum / 2;
+        for (let i = 0; i < n; i++) {
+          const [glyph, s, a] = l.w[i];
+          g.fillStyle = s === hiS && a === hiA ? C.gold : C.ink;
+          g.fillText(glyph, x, y);
+          x -= l.widths[i] + gap;
+        }
+      }
+      y += pitch;
+    }
+  }
+
   function draw(now) {
     g.drawImage(pattern, 0, 0);
 
@@ -237,7 +336,7 @@
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillStyle = C.gold; g.font = `30px ${UI}`;
     g.fillText(day <= DAYS ? `Une page par jour avant Ramadan · Jour ${day}` : 'Une page par jour', W / 2, 150);
-    if (it.kind !== 'cover') {
+    if (it.kind !== 'cover' && mode2 !== 'page') {
       g.direction = 'rtl';
       g.fillStyle = C.ink; g.font = `64px ${AR}`;
       g.fillText(`سورة ${surah(it.s).ar}`, W / 2, 250);
@@ -245,20 +344,26 @@
     }
     g.fillStyle = 'rgba(201,162,92,.45)'; g.fillRect(W / 2 - 140, 330, 280, 2);
 
+    if (mode2 === 'page') {
+      g.textAlign = 'center'; g.fillStyle = C.ink; g.font = `44px ${FR}`;
+      g.fillText(`Page ${page}`, W / 2, 250);
+      drawPage();
+    } else {
     const t = Math.min(1, (now - switchedAt) / 380);
     if (t < 1 && items[prevIdx] && prevIdx !== cur) drawCard(items[prevIdx], 1 - t);
     drawCard(it, t);
+    }
 
     // Pied : référence, avancée dans la page, signature.
     g.textAlign = 'center';
     g.fillStyle = C.sub; g.font = `30px ${UI}`;
     const ref = it.kind === 'verse' ? `${frName(it.s)} · verset ${it.a}${it.parts ? ` (${it.part}/${it.parts})` : ''} · page ${page}` : `Page ${page} du mushaf`;
-    g.fillText(ref, W / 2, 1640);
+    g.fillText(ref, W / 2, 1690);
     const n = items.length - 1, x0 = 190, bw = W - 380;
-    g.fillStyle = 'rgba(240,235,223,.12)'; g.fillRect(x0, 1700, bw, 4);
-    g.fillStyle = C.gold; g.fillRect(x0, 1700, bw * (n ? cur / n : 0), 4);
+    g.fillStyle = 'rgba(240,235,223,.12)'; g.fillRect(x0, 1740, bw, 4);
+    g.fillStyle = C.gold; g.fillRect(x0, 1740, bw * (n ? cur / n : 0), 4);
     g.fillStyle = 'rgba(240,235,223,.55)'; g.font = `28px ${UI}`;
-    g.fillText(HANDLE, W / 2, 1800);
+    g.fillText(HANDLE, W / 2, 1830);
   }
 
   function loop(now) { draw(now); requestAnimationFrame(loop); }
@@ -269,7 +374,7 @@
     prevIdx = cur; cur = j; switchedAt = performance.now();
     $('vpos').textContent = items[cur].kind === 'verse'
       ? `Verset ${items[cur].a}${items[cur].parts ? ` (partie ${items[cur].part}/${items[cur].parts})` : ''} · ${cur} sur ${items.length - 1}`
-      : items[cur].kind === 'basmala' ? 'Basmala' : 'Couverture';
+      : items[cur].kind === 'basmala' ? 'Basmala' : (mode2 === 'page' ? 'Page entière' : 'Couverture');
     $('adv').textContent = cur === items.length - 1 ? 'Dernier verset' : 'Verset suivant';
   }
 
@@ -285,6 +390,7 @@
     items = buildItems(page);
     cur = 0; prevIdx = 0; switchedAt = performance.now() - 1000;
     layoutCache.clear();
+    if (mode2 === 'page' && (!sheet || sheet.p !== page)) loadSheet(page).catch(() => fail('Impossible de charger la page du mushaf.'));
     const di = dayIndex();
     const left = Math.round((RAMADAN - today()) / 864e5);
     $('kick').textContent = left > 0 ? `Une page par jour · Ramadan dans ${left} jour${left > 1 ? 's' : ''}` : 'Ramadan Moubarak';
@@ -295,10 +401,18 @@
       `<i class="${done[i + 1] ? 'd' : ''}${i + 1 === page ? ' t' : ''}" title="Page ${i + 1}"></i>`).join('');
   }
 
+  function applyMode() {
+    for (const b of document.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', String(b.dataset.mode === mode2));
+    $('hint').textContent = mode2 === 'page'
+      ? 'La page du mushaf s’affiche telle qu’imprimée. Récite en la lisant ; si tu veux, touche l’écran à chaque fin de verset pour le surligner en or.'
+      : 'Un verset par écran, avec sa traduction. Touche l’écran à chaque fin de verset : la vidéo suit ta récitation.';
+  }
+
   function show(step) {
     mode = step;
     for (const s of ['ready', 'rec', 'done']) $('s-' + s).hidden = s !== step;
     $('tap').hidden = step !== 'rec';
+    document.querySelector('.app').classList.toggle('recording', step === 'rec');
     $('prev').disabled = $('next').disabled = step === 'rec';
   }
 
@@ -354,7 +468,7 @@
     try { wake = await navigator.wakeLock.request('screen'); } catch (e) { wake = null; }
 
     setPage(page);
-    $('vpos').textContent = 'Couverture : touche pour commencer le premier verset';
+    $('vpos').textContent = mode2 === 'page' ? 'Touche l’écran à la fin de chaque verset pour le surligner' : 'Couverture : touche pour commencer le premier verset';
     t0 = Date.now();
     clockTimer = setInterval(() => {
       const s = Math.floor((Date.now() - t0) / 1000);
@@ -475,6 +589,12 @@
   $('share').addEventListener('click', share);
   $('redo').addEventListener('click', () => { setPage(page); show('ready'); });
   $('opts').addEventListener('click', openDlg);
+  for (const b of document.querySelectorAll('[data-mode]')) {
+    b.addEventListener('click', () => {
+      mode2 = b.dataset.mode; store.set('mode', mode2);
+      applyMode(); setPage(page);
+    });
+  }
   $('dlgform').addEventListener('submit', () => {
     if ($('dlg').returnValue === 'cancel') return;
   });
@@ -502,6 +622,7 @@
         document.fonts.load(`italic 40px ${FR}`, 'Au nom'),
         document.fonts.load(`30px ${UI}`, 'Page'),
       ]).catch(() => {});
+      applyMode();
       setPage(page);
       show('ready');
       // Sans Metricool relié, « Partager » devient le geste principal.

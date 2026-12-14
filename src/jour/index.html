@@ -37,7 +37,11 @@
 
     <!-- Avant l'enregistrement -->
     <div class="step" id="s-ready">
-      <p class="hint">Pose l'iPad, lance l'enregistrement, puis touche l'écran à chaque fin de verset : la vidéo suit ta récitation.</p>
+      <div class="seg" role="group" aria-label="Affichage">
+        <button type="button" data-mode="page" aria-pressed="true">Page du mushaf</button>
+        <button type="button" data-mode="verset" aria-pressed="false">Verset par verset</button>
+      </div>
+      <p class="hint" id="hint"></p>
       <button type="button" class="rec" id="go"><span class="dot"></span>Enregistrer la page</button>
       <p class="err" id="err" hidden></p>
     </div>
@@ -78,12 +82,12 @@
     <p id="cfg"></p>
     <label class="lbl" for="code">Code d'accès</label>
     <input id="code" type="password" autocomplete="current-password" inputmode="text">
-    <label class="chk"><input type="checkbox" id="trad" checked> Afficher la traduction française dans la vidéo</label>
+    <label class="chk"><input type="checkbox" id="trad" checked> Traduction française (mode verset par verset)</label>
     <div class="ctl"><button class="big" value="ok">Enregistrer</button><button class="ghost" value="cancel">Fermer</button></div>
   </form>
 </dialog>
 
-<script>window.__QURAN_URL__ = "%%DATA_URL%%";</script>
+<script>window.__QURAN_URL__ = "%%DATA_URL%%"; window.__MUSHAF__ = "/assets/mushaf";</script>
 <script>/*%%JS%%*/</script>
 </body>
 </html>
