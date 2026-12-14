@@ -239,7 +239,7 @@ export function createVol(tex) {
     // Du rang dans le suivi de la voix au mot de la trajectoire.
     const byWi = new Map();
     W0.forEach((w, i) => { if (!byWi.has(w.wi)) byWi.set(w.wi, i); });
-    const next = { v, vi, path, words: W0, TOTAL, dust, sky, bodies, sunDir, byWi, cam: null, off: [0, 0], sm: null, lv: 0, last: 0, ready: !GL };
+    const next = { zoom: 1, v, vi, path, words: W0, TOTAL, dust, sky, bodies, sunDir, byWi, cam: null, off: [0, 0], sm: null, lv: 0, last: 0, ready: !GL };
     S = next;
     if (GL) {
       try {
@@ -277,7 +277,7 @@ export function createVol(tex) {
     const sc = S.sm;
 
     const fr = frame(v, path, sc);
-    let o = v.o.slice();
+    let o = v.o.map((x) => x * S.zoom);
     if (v.breatheCam) { const k = 1 + 0.55 * (0.5 + 0.5 * Math.sin(t * TAU / 13)); o = o.map((x) => x * k); }
     let off = add(add(mul(fr.T, o[0]), mul(fr.U, o[1])), mul(fr.B, o[2] * (1 - S.lv * 0.06)));
     if (v.orbit) off = rotAround(off, fr.U, v.orbit[0] * Math.sin(t * TAU * v.orbit[1]));
@@ -295,13 +295,39 @@ export function createVol(tex) {
     const Cc = S.cam.C;
     const proj = (p) => { const d = sub(p, Cc); const z = dot(d, fwd); return [W / 2 + f * dot(d, right) / z, H / 2 - f * dot(d, up) / z, z]; };
 
-    // Le mot lu se pose sur la ligne d'or basse du cadre (1/φ de la hauteur).
+    // Cadrage : le mot lu se pose sur la ligne d'or basse du cadre (1/φ de la
+    // hauteur), et les mots autour de la voix (celui d'avant, les deux qui arrivent
+    // devant) tiennent entiers dans l'image : on recentre, et si le
+    // groupe est trop large, la caméra recule doucement.
     const pr = proj(at(path, sRead));
     if (pr[2] > 0.1) {
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      const ciK = rd.i;
+      for (let i = Math.max(0, ciK - 1); i <= Math.min(N - 1, ciK + 2); i++) {
+        const w = W0[i];
+        if (w.wi > cursor + AHEAD - 1.5) continue;    // pas encore apparu
+        const F2 = frame(v, path, w.c);
+        for (const e of [-0.6, 0.6]) for (const h of [-0.45, 0.45]) {
+          const q = proj(add(add(F2.P, mul(F2.T, e * w.w)), mul(F2.U, h)));
+          if (q[2] < 0.3) continue;
+          x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]);
+        }
+      }
       const want = [W / 2 - pr[0], H / PHI - pr[1]];
-      const lim = W * 0.45;
-      S.off[0] += (Math.max(-lim, Math.min(lim, want[0])) - S.off[0]) * Math.min(1, dt * 2.2);
-      S.off[1] += (Math.max(-lim, Math.min(lim, want[1])) - S.off[1]) * Math.min(1, dt * 2.2);
+      const M = W * 0.07;   // marge de sécurité sur les côtés
+      if (x1 > x0) {
+        const span = x1 - x0;
+        // Recentre juste assez pour que le groupe rentre entre les marges.
+        if (span < W - 2 * M) want[0] = Math.max(M - x0, Math.min(W - M - x1, want[0]));
+        else want[0] = W / 2 - (x0 + x1) / 2;
+        want[1] = Math.max(H * 0.14 - y0, Math.min(H * 0.8 - y1, want[1]));
+        const fill = Math.max(span / (W - 2 * M), (y1 - y0) / (H * 0.62));
+        // Le groupe occupe ~80 % de la largeur utile : ni coupé, ni minuscule.
+        const goal = Math.max(0.8, Math.min(1.8, S.zoom * Math.max(0.9, Math.min(1.15, fill / 0.8))));
+        S.zoom += (goal - S.zoom) * Math.min(1, dt * 1.2);
+      }
+      S.off[0] += (want[0] - S.off[0]) * Math.min(1, dt * 2.6);
+      S.off[1] += (want[1] - S.off[1]) * Math.min(1, dt * 2.6);
     }
     const ox = S.off[0], oy = S.off[1];
 
@@ -401,7 +427,16 @@ export function createVol(tex) {
       const p0 = proj(O);
       if (p0[2] < 0.35) continue;
       const d = w.mark ? (cursor >= w.wi + 1 ? 1 : 0) : Math.max(0, Math.min(1, cursor - w.wi));
-      list.push({ i, z: p0[2], O, F2, reveal, d });
+      // Jamais de mot coupé par le bord : un mot qui touche le bord de l'image s'efface.
+      let edge = 1;
+      for (const e of [-0.55, 0.55]) {
+        const q = proj(add(O, mul(F2.T, e * w.w)));
+        const x = q[0] + ox, y = q[1] + oy, m = W * 0.03;
+        const inside = Math.min(x - m, W - m - x, y - H * 0.1, H * 0.86 - y);
+        edge = Math.min(edge, q[2] < 0.35 ? 0 : smooth(inside / (W * 0.06)));
+      }
+      if (edge <= 0.001) continue;
+      list.push({ i, z: p0[2], O, F2, reveal, d, edge });
     }
     if (GL) {
       // Volumes à fabriquer : d'abord le plus proche de la voix, deux par image.
@@ -412,7 +447,7 @@ export function createVol(tex) {
       const ws = new Array(N);
       for (const it of list) {
         const w = W0[it.i], F2 = it.F2;
-        const alpha = it.d >= 1 ? Math.max(0.35, 1 - (sc - w.c) / 18) : it.d > 0 ? 1 : Math.min(1, it.reveal * 1.1);
+        const alpha = it.edge * (it.d >= 1 ? Math.max(0.45, 1 - Math.max(0, sc - w.c - 5) / 18) : it.d > 0 ? 1 : Math.min(1, it.reveal * 1.1));
         ws[it.i] = { O: it.O, T: F2.T, U: F2.U, B: F2.B, reveal: it.reveal, d: it.d, alpha, visible: true };
       }
       const Lg = norm(add(add(mul(up, 0.75), mul(right, -0.45)), mul(fwd, -0.55)));
@@ -429,7 +464,7 @@ export function createVol(tex) {
         const m = [pX[0] - p0[0], pX[1] - p0[1], pY[0] - p0[0], pY[1] - p0[1], p0[0] + ox, p0[1] + oy];
         if (Math.max(Math.hypot(m[0], m[1]), Math.hypot(m[2], m[3])) > 6) continue;
         g.setTransform(...m);
-        g.globalAlpha = it.d >= 1 ? Math.max(0.35, 1 - (sc - w.c) / 18) : it.d > 0 ? 1 : it.reveal;
+        g.globalAlpha = it.edge * (it.d >= 1 ? Math.max(0.35, 1 - (sc - w.c) / 18) : it.d > 0 ? 1 : it.reveal);
         g.fillStyle = it.d >= 1 ? '#D9A64E' : '#E6DCC8';
         g.fillText(w.t, 0, 0);
         if (it.d > 0 && it.d < 1) {
@@ -462,7 +497,7 @@ export function createVol(tex) {
   }
 
   /** Repart du début (au lancement de l'enregistrement). */
-  function reset() { if (S) { S.cam = null; S.sm = null; S.off = [0, 0]; S.last = 0; } }
+  function reset() { if (S) { S.cam = null; S.sm = null; S.off = [0, 0]; S.last = 0; S.zoom = 1; } }
 
   return {
     setPage, draw, reset,

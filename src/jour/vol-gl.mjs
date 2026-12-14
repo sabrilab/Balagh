@@ -24,22 +24,18 @@ function shapesOf(glyph) {
   return sp.toShapes(true);
 }
 
-/** Grain de la matière : une pâte un peu irrégulière, avec de fines marques. */
-function grainTexture() {
-  const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
+/** Trame tissée : des fils fins en diagonale, croisés dessus-dessous, pour
+    que le tube ait l'air d'un trait de fil enroulé et tissé. */
+function weaveTexture() {
+  const S = 256, c = document.createElement('canvas'); c.width = c.height = S;
   const x = c.getContext('2d'), img = x.createImageData(S, S), d = img.data;
-  const rnd = (() => { let a = 99; return () => { a = (a * 1664525 + 1013904223) >>> 0; return a / 4294967296; }; })();
-  const N = 64, grid = Array.from({ length: N * N }, rnd);
-  const val = (u, v, n) => {
-    const X = Math.floor(u), Y = Math.floor(v), fx = u - X, fy = v - Y, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
-    const g = (i, j) => grid[((Y + j) % n) * N + ((X + i) % n)];
-    return (g(0, 0) * (1 - sx) + g(1, 0) * sx) * (1 - sy) + (g(0, 1) * (1 - sx) + g(1, 1) * sx) * sy;
-  };
+  const P = 16;   // pas d'un fil
   for (let py = 0; py < S; py++) for (let px = 0; px < S; px++) {
-    let v = 0, w = 0.5, f = 8;
-    for (let o = 0; o < 5; o++) { v += w * val(px / S * f, py / S * f, f); w *= 0.5; f *= 2; }
-    v += (rnd() - 0.5) * 0.08;                            // grain fin
-    const i = (py * S + px) * 4, k = Math.max(0, Math.min(255, v * 255));
+    const a = (px + py) / P, b = (px - py + S) / P;
+    const fa = 0.5 - 0.5 * Math.cos(a * Math.PI * 2), fb = 0.5 - 0.5 * Math.cos(b * Math.PI * 2);
+    const over = (Math.floor(a) + Math.floor(b)) % 2 === 0;           // dessus-dessous
+    const v = over ? 0.25 + 0.75 * Math.sqrt(fa) : 0.25 + 0.75 * Math.sqrt(fb);
+    const i = (py * S + px) * 4, k = Math.round(v * 220 + 18);
     d[i] = d[i + 1] = d[i + 2] = k; d[i + 3] = 255;
   }
   x.putImageData(img, 0, 0);
@@ -69,8 +65,8 @@ export function createVerseGL(tex) {
   const voice = new THREE.PointLight(0xffc77a, 0, 5, 1.8);
   scene.add(key, key.target, rim, rim.target, fill, voice);
 
-  const grain = grainTexture();
-  grain.repeat.set(1 / 900, 1 / 900);
+  const grain = weaveTexture();
+  grain.repeat.set(1 / 70, 1 / 70);   // un fil tous les ~4 % du em
   const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 200);
 
   let font = null, em = 1000, words = [], meshes = [];
@@ -95,8 +91,11 @@ export function createVerseGL(tex) {
       const sh = shapesOf(gl);
       if (!sh.length) continue;
       const g = new THREE.ExtrudeGeometry(sh, {
-        depth: 0.045 * em, curveSegments: 6, steps: 1,
-        bevelEnabled: true, bevelThickness: 0.05 * em, bevelSize: 0.016 * em, bevelOffset: -0.004 * em, bevelSegments: 6,
+        // Un trait cylindrique : le biseau, en quart de cercle, part du contour
+        // même de la lettre (décalage négatif) et monte jusqu'à son axe ; presque
+        // pas de flanc droit. La lettre garde son dessin, mais en tube arrondi.
+        depth: 0.006 * em, curveSegments: 6, steps: 1,
+        bevelEnabled: true, bevelThickness: 0.026 * em, bevelSize: 0.017 * em, bevelOffset: -0.017 * em, bevelSegments: 7,
       });
       g.translate(x, 0, 0); parts.push(g);
     }
@@ -113,7 +112,7 @@ export function createVerseGL(tex) {
       color: 0xe7ddc8, roughness: 0.62, metalness: 0.0,
       sheen: 0.6, sheenRoughness: 0.5, sheenColor: new THREE.Color(0xfff1d6),
       clearcoat: 0.18, clearcoatRoughness: 0.55,
-      bumpMap: grain, bumpScale: 0.7,
+      bumpMap: grain, bumpScale: 1.1,
     });
     mat.userData.u = u;
     mat.onBeforeCompile = (sh) => {
@@ -123,7 +122,7 @@ export function createVerseGL(tex) {
   vLX = position.x;
   // Pâte modelée : de lentes bosses qui respirent, jamais deux mots pareils.
   float lump = sin(position.x * 0.0061 + uSeed) * sin(position.y * 0.0083 - uSeed * 1.3) + 0.5 * sin(position.x * 0.017 + position.y * 0.013 + uT * 0.7 + uSeed);
-  transformed += normal * lump * 9.0;
+  transformed += normal * lump * 4.0;
   transformed.z += sin(position.x * 0.0021 + uSeed) * 22.0;`);
       sh.fragmentShader = 'uniform float uSplit; uniform float uGlow; uniform float uDone; varying float vLX;\n' + sh.fragmentShader
         .replace('#include <color_fragment>', `#include <color_fragment>
