@@ -504,6 +504,13 @@
       ]).catch(() => {});
       setPage(page);
       show('ready');
+      // Sans Metricool relié, « Partager » devient le geste principal.
+      fetch('/api/jour/envoyer').then((r) => r.json()).then((c) => {
+        if (c.configured) return;
+        $('send').hidden = true;
+        $('share').className = 'big';
+        $('share').textContent = 'Partager la vidéo';
+      }).catch(() => {});
       requestAnimationFrame(loop);
     } catch (e) {
       fail('Impossible de charger le Coran. Vérifie la connexion puis recharge la page.');
