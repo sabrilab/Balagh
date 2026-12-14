@@ -447,7 +447,11 @@
     if (mode === 'rec') return cursor;
     const n = expectedList.cache || (expectedList.cache = { p: -1, n: 0 });
     if (n.p !== page) { n.p = page; n.n = expectedList().length; }
-    return ((now / 1000) * 1.3) % Math.max(8, n.n);
+    const c = ((now / 1000) * 1.3) % Math.max(8, n.n);
+    // La démonstration reboucle : on repart net du début, sans traverser la page à l'envers.
+    if (c < (n.last || 0) && vol) vol.reset();
+    n.last = c;
+    return c;
   }
 
   function drawVol(now) {
@@ -517,7 +521,11 @@
     g.fillText(HANDLE, W / 2, 1830);
   }
 
+  // Lueur ambiante de l'interface : la vidéo réduite à 27×48 pixels, 6 fois par seconde.
+  const amb = document.getElementById('amb'), ambG = amb && amb.getContext('2d');
+  let ambAt = 0;
   function loop(now) {
+    if (ambG && now - ambAt > 160) { ambAt = now; ambG.drawImage(cv, 0, 0, amb.width, amb.height); }
     if (replay) replayFrame(now);
     else {
       stepCursor(now); draw(now);

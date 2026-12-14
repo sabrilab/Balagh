@@ -15,6 +15,7 @@
 <style>/*%%CSS%%*/</style>
 </head>
 <body>
+<canvas class="amb" id="amb" width="27" height="48" aria-hidden="true"></canvas>
 <div class="app">
   <section class="stage">
     <canvas id="cv" width="1080" height="1920" aria-label="Aperçu de la vidéo"></canvas>
@@ -23,7 +24,7 @@
   </section>
 
   <aside class="panel">
-    <header class="hd">
+    <header class="hd glass">
       <p class="kick" id="kick">Une page par jour avant Ramadan</p>
       <div class="pagepick">
         <button type="button" class="round" id="prev" aria-label="Page précédente">‹</button>
@@ -37,7 +38,7 @@
     </header>
 
     <!-- Avant l'enregistrement -->
-    <div class="step" id="s-ready">
+    <div class="step glass" id="s-ready">
       <div class="seg three" role="group" aria-label="Affichage">
         <button type="button" data-mode="page" aria-pressed="true">Page</button>
         <button type="button" data-mode="vol" aria-pressed="false">En vol</button>
@@ -59,7 +60,7 @@
     </div>
 
     <!-- Pendant -->
-    <div class="step" id="s-rec" hidden>
+    <div class="step glass" id="s-rec" hidden>
       <div class="timer"><span class="live"></span><span id="clock">0:00</span></div>
       <p class="verse-pos" id="vpos"></p>
       <div class="ctl">
@@ -70,7 +71,7 @@
     </div>
 
     <!-- Après -->
-    <div class="step" id="s-done" hidden>
+    <div class="step glass" id="s-done" hidden>
       <div class="seg two" id="vers" role="group" aria-label="Version">
         <button type="button" data-ver="page" aria-pressed="true">Page</button>
         <button type="button" data-ver="relief" aria-pressed="false">Relief 3D</button>
