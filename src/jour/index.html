@@ -18,7 +18,7 @@
 <div class="app">
   <section class="stage">
     <canvas id="cv" width="1080" height="1920" aria-label="Aperçu de la vidéo"></canvas>
-    <canvas id="gl" width="1080" height="1920" aria-label="Aperçu de la vidéo en volume" hidden></canvas>
+    <canvas id="gl" width="1080" height="1920" aria-label="Version en relief, en cours de fabrication" hidden></canvas>
     <div class="tapzone" id="tap" hidden>Touchez pour le verset suivant</div>
   </section>
 
@@ -40,7 +40,6 @@
     <div class="step" id="s-ready">
       <div class="seg" role="group" aria-label="Affichage">
         <button type="button" data-mode="page" aria-pressed="true">Page</button>
-        <button type="button" data-mode="volume" aria-pressed="false">Page en volume</button>
         <button type="button" data-mode="verset" aria-pressed="false">Verset</button>
       </div>
       <p class="hint" id="hint"></p>
@@ -62,7 +61,16 @@
 
     <!-- Après -->
     <div class="step" id="s-done" hidden>
+      <div class="seg two" role="group" aria-label="Version">
+        <button type="button" data-ver="page" aria-pressed="true">Page</button>
+        <button type="button" data-ver="relief" aria-pressed="false">Relief 3D</button>
+      </div>
       <video id="vid" playsinline controls></video>
+      <div class="relief" id="rbox" hidden>
+        <p id="rmsg">La version en relief se fabrique : elle rejoue ta récitation, en temps réel.</p>
+        <div class="bar"><i id="rbar"></i></div>
+        <button type="button" class="ghost" id="rgo" hidden>Fabriquer la version relief</button>
+      </div>
       <label class="lbl" for="cap">Légende</label>
       <textarea id="cap" rows="3"></textarea>
       <div class="ctl">
@@ -90,7 +98,7 @@
   </form>
 </dialog>
 
-<script>window.__QURAN_URL__ = "%%DATA_URL%%"; window.__MUSHAF__ = "/assets/mushaf"; window.__VOLUME__ = "%%VOLUME%%";</script>
+<script>window.__QURAN_URL__ = "%%DATA_URL%%"; window.__MUSHAF__ = "/assets/mushaf"; window.__RELIEF__ = "%%RELIEF%%";</script>
 <script>/*%%JS%%*/</script>
 </body>
 </html>

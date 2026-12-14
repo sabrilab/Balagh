@@ -33,30 +33,27 @@
   let level = 0;
   let showFr = store.get('trad', true);
   let mode2 = store.get('mode', 'page');   // page : la vraie page du mushaf ; verset : un verset par écran
+  if (mode2 !== 'verset') mode2 = 'page';
   let sheet = null;             // mise en page QPC de la page courante
 
   const cv = $('cv');
   const g0 = cv.getContext('2d');
-  let g = g0;                   // contexte de dessin courant (vidéo, ou calque du mode volume)
+  let g = g0;                   // contexte de dessin courant (vidéo, ou bandeau de la version relief)
   const pageLike = () => mode2 !== 'verset';
 
-  /* Mode volume : la page est dessinée sur trois calques, que la scène 3D
-     pose dans l'espace. Le module WebGL n'est chargé qu'à la demande. */
-  let vol = null, volLoading = null;
+  /* Version « relief » : fabriquée après l'enregistrement, en rejouant la
+     récitation (son + chronologie du surlignage) dans une scène 3D où chaque
+     mot est extrudé. Le module WebGL n'est chargé qu'à ce moment-là. */
+  let relief = null, reliefLoading = null;
   const layer = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
-  const L = { top: layer(1080, 380), page: layer(1080, 1340), bottom: layer(1080, 320) };
-  function withCtx(c, fn) { const prev = g; g = c.getContext('2d'); g.save(); g.clearRect(0, 0, c.width, c.height); try { fn(); } finally { g.restore(); g = prev; } }
-  function ensureVolume() {
-    if (vol || volLoading) return volLoading;
-    volLoading = import(window.__VOLUME__).then((m) => { vol = m.createVolume($('gl'), L); return vol; })
-      .catch(() => { volLoading = null; fail('La 3D ne démarre pas sur cet appareil : reviens au mode Page.'); });
-    return volLoading;
-  }
-  const activeCanvas = () => (mode2 === 'volume' && vol ? $('gl') : cv);
-  function syncStage() {
-    const v = mode2 === 'volume';
-    $('gl').hidden = !v; cv.hidden = v;
-    if (v) ensureVolume();
+  function withCtx(c, fn) { const prev = g; g = c.getContext('2d'); g.save(); try { fn(); } finally { g.restore(); g = prev; } }
+  function ensureRelief() {
+    if (relief) return Promise.resolve(relief);
+    if (!reliefLoading) {
+      reliefLoading = import(window.__RELIEF__).then((m) => { relief = m.createRelief($('gl')); return relief; })
+        .catch((e) => { reliefLoading = null; throw e; });
+    }
+    return reliefLoading;
   }
 
   /* ------------------------------------------------------------ Corpus */
@@ -402,26 +399,7 @@
     g.restore();
   }
 
-  function drawVolume(now) {
-    const it = items[cur];
-    if (!it) return;
-    withCtx(L.top, () => {
-      g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillStyle = C.gold; g.font = `30px ${UI}`;
-      g.fillText(page <= DAYS ? `Une page par jour avant Ramadan · Jour ${page}` : 'Une page par jour', W / 2, 110);
-      drawTranslation(it);
-    });
-    withCtx(L.page, () => {
-      g.fillStyle = '#0D1626'; g.fillRect(0, 0, L.page.width, L.page.height);
-      g.translate(0, -340);
-      drawPage();
-    });
-    withCtx(L.bottom, () => { g.translate(0, -1600); drawFooter(it); });
-    vol.render(now, level);
-  }
-
   function draw(now) {
-    if (mode2 === 'volume') { if (vol) drawVolume(now); return; }
     g.drawImage(pattern, 0, 0);
 
     // Halo qui respire avec la voix.
@@ -470,7 +448,15 @@
     g.fillText(HANDLE, W / 2, 1830);
   }
 
-  function loop(now) { stepCursor(now); draw(now); requestAnimationFrame(loop); }
+  function loop(now) {
+    if (replay) replayFrame(now);
+    else {
+      stepCursor(now); draw(now);
+      // Chronologie de l'enregistrement : rejouée ensuite pour la version relief.
+      if (rec && mode === 'rec') timeline.push([(now - recStart) / 1000, cur, cursor, sr && target ? 1 : 0]);
+    }
+    requestAnimationFrame(loop);
+  }
 
   /** Après un toucher, le suivi repart du début du verset affiché. */
   function syncPos() {
@@ -642,9 +628,7 @@
 
   function applyMode() {
     for (const b of document.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', String(b.dataset.mode === mode2));
-    $('hint').textContent = mode2 === 'volume'
-      ? 'La même page, posée dans l’espace : la caméra tourne lentement en boucle et le décor respire avec ta voix.'
-      : pageLike()
+    $('hint').textContent = pageLike()
       ? 'La page du mushaf s’affiche telle qu’imprimée. Récite en la lisant ; si tu veux, touche l’écran à chaque fin de verset pour le surligner en or.'
       : 'Un verset par écran, avec sa traduction. Touche l’écran à chaque fin de verset : la vidéo suit ta récitation.';
   }
@@ -662,6 +646,7 @@
   /* ---------------------------------------------------- Enregistrement */
 
   let mic = null, actx = null, rec = null, chunks = [], wake = null, t0 = 0, clockTimer = 0, lastBlob = null, lastUrl = null;
+  let timeline = [], recStart = 0, recMode = 'page', replay = null, rCtx = null, rBlob = null, rUrl = null, version = 'page';
 
   const pickMime = () => {
     if (typeof MediaRecorder === 'undefined') return null;
@@ -698,8 +683,7 @@
     };
     meter();
 
-    if (mode2 === 'volume') await ensureVolume();
-    const video = activeCanvas().captureStream(30);
+    const video = cv.captureStream(30);
     const stream = new MediaStream([...video.getVideoTracks(), ...mic.getAudioTracks()]);
     const opts = { videoBitsPerSecond: 6_000_000, audioBitsPerSecond: 160_000 };
     if (mime) opts.mimeType = mime;
@@ -707,6 +691,7 @@
     chunks = [];
     rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
     rec.start(1000);
+    timeline = []; recStart = performance.now(); recMode = mode2;
     const tracking = startTracking();
     try { wake = await navigator.wakeLock.request('screen'); } catch (e) { wake = null; }
 
@@ -723,6 +708,9 @@
 
   async function stopRec() {
     if (!rec) return;
+    // Le contexte audio de la version relief naît dans le geste « Terminer » :
+    // iPad n'autorise le son qu'à partir d'un toucher.
+    rCtx = newCtx();
     clearInterval(clockTimer);
     stopTracking();
     const done = new Promise((res) => { rec.onstop = res; });
@@ -740,17 +728,189 @@
     $('cap').value = caption();
     status('');
     $('send').disabled = false;
+    rBlob = null; rUrl && URL.revokeObjectURL(rUrl); rUrl = null;
     show('done');
+    pickVersion('page');
+    // La version relief se fabrique tout de suite, pendant qu'on relit la page.
+    if (recMode === 'page' && timeline.length > 10) makeRelief();
+    else $('rmsg').textContent = 'La version relief n’existe que pour l’affichage Page.';
   }
 
-  const ext = () => (lastBlob.type.includes('webm') ? 'webm' : 'mp4');
-  const fileName = () => `page-${String(page).padStart(3, '0')}-${new Date().toISOString().slice(0, 10)}.${ext()}`;
+  const selBlob = () => (version === 'relief' && rBlob ? rBlob : lastBlob);
+  const selUrl = () => (version === 'relief' && rUrl ? rUrl : lastUrl);
+  const ext = () => (selBlob().type.includes('webm') ? 'webm' : 'mp4');
+  const fileName = () => `page-${String(page).padStart(3, '0')}${version === 'relief' && rBlob ? '-relief' : ''}-${new Date().toISOString().slice(0, 10)}.${ext()}`;
 
   function status(msg, kind) { const s = $('status'); s.textContent = msg; s.className = 'status' + (kind ? ' ' + kind : ''); }
 
   function markDone() {
     const d = store.get('done', {}); d[page] = true; store.set('done', d);
     setPage(page);
+  }
+
+  /* ------------------------------------------------- Version relief 3D */
+
+  const newCtx = () => { const Ctx = window.AudioContext || window.webkitAudioContext; const c = new Ctx(); c.resume().catch(() => {}); return c; };
+  let RL = { meta: [], d: new Float32Array(0) };
+
+  /** Bandeau de sourate, dessiné à part : il reste une image dans la scène. */
+  function headerCanvas(n, pitch) {
+    const hh = Math.round(pitch * 0.72), c = layer(W - 140, hh), x = c.getContext('2d');
+    x.fillStyle = '#16120B'; x.fillRect(0, 0, c.width, hh);
+    x.strokeStyle = C.gold; x.lineWidth = 3; x.strokeRect(2, 2, c.width - 4, hh - 4);
+    x.textAlign = 'center'; x.textBaseline = 'middle'; x.direction = 'ltr'; x.fillStyle = C.gold;
+    x.font = `${Math.round(pitch * 1.25)}px QPC_SURAHS`;
+    x.fillText(pad3(n), c.width / 2, hh / 2 + 4);
+    return c;
+  }
+
+  /** La mise en page de drawPage(), mot par mot, pour la scène en relief. */
+  function reliefLayout() {
+    const { size, lines, special } = sheet;
+    const top = 400, bottom = 1590, X1 = W - 70, BOXW = 940;
+    const pitch = special ? Math.min(118, (bottom - top) / lines.length) : (bottom - top) / 15;
+    let y = special ? (top + bottom) / 2 - (pitch * lines.length) / 2 + pitch / 2 : top + pitch / 2;
+    const hiNs = {};
+    for (const e of expected) if (e.a) hiNs[e.s + ':' + e.a] = e.k + 1;
+    const itemOf = (s, a) => items.findIndex((it) => it.kind === 'verse' && it.s === s && it.a === a);
+    const nB = Q.basmala.ar.split(' ').length;
+    const words = [], basmalas = [], headers = [], meta = [], bMeta = [];
+    let nextSurah = 0;
+    for (const l of lines) {
+      if (l.h) {
+        nextSurah = l.h;
+        headers.push({ canvas: headerCanvas(l.h, pitch), y, h: Math.round(pitch * 0.72) });
+      } else if (l.b) {
+        basmalas.push({ t: l.b, cx: W / 2, y, size: Math.round(size * 0.9) });
+        const sN = nextSurah;
+        bMeta.push({ item: items.findIndex((it) => it.kind === 'basmala' && it.s === sN), j0: expected.findIndex((e) => e.s === sN && e.a === 0), n: nB });
+      } else {
+        const n = l.w.length;
+        const gap = special ? size * 0.3 : n > 1 ? (BOXW - l.sum) / (n - 1) : 0;
+        let x = special ? W / 2 + (l.sum + gap * (n - 1)) / 2 : X1;
+        if (!special && n === 1) x = W / 2 + l.sum / 2;
+        for (let i = 0; i < n; i++) {
+          const [glyph, s, a] = l.w[i];
+          words.push({ t: glyph, xr: x, y, size });
+          meta.push({ item: itemOf(s, a), wi: glyphIndex.get(`${s}:${a}:${Math.min(l.ks[i], (hiNs[s + ':' + a] || 1) - 1)}`) });
+          x -= l.widths[i] + gap;
+        }
+      }
+      y += pitch;
+    }
+    RL = { meta: meta.concat(bMeta), d: new Float32Array(meta.length + bMeta.length) };
+    return {
+      words, basmalas, headers, frame: { top, bottom },
+      pageFont: `${MUSHAF}/fonts/p${pad3(sheet.p)}.woff2`, bsmlFont: `${MUSHAF}/fonts/bsml.ttf`,
+    };
+  }
+
+  const clamp01 = (v) => Math.max(0, Math.min(1, v));
+  /** Avancée de chaque mot (0 à 1) pour une ligne de la chronologie. */
+  function reliefProgress(row) {
+    const c = row[1], cu = row[2], sw = row[3];
+    for (let j = 0; j < RL.meta.length; j++) {
+      const m = RL.meta[j];
+      const byItem = m.item >= 0 && m.item <= c ? 1 : 0;
+      if (m.j0 !== undefined) RL.d[j] = sw && m.j0 >= 0 ? clamp01((cu - m.j0) / m.n) : byItem;
+      else RL.d[j] = sw && m.wi !== undefined ? clamp01(cu - m.wi) : byItem;
+    }
+  }
+
+  function drawWith(ctx, fn) { const prev = g; g = ctx; g.save(); try { fn(); } finally { g.restore(); g = prev; } }
+
+  function replayFrame(now) {
+    const R = replay;
+    const t = Math.max(0, R.ctx.currentTime - R.startAt);
+    while (R.i + 1 < timeline.length && timeline[R.i + 1][0] <= t) R.i++;
+    const row = timeline[R.i];
+    cur = row[1]; cursor = row[2];
+    reliefProgress(row);
+    R.an.getByteTimeDomainData(R.buf);
+    let q = 0; for (let i = 0; i < R.buf.length; i++) { const v = (R.buf[i] - 128) / 128; q += v * v; }
+    level = level * 0.85 + Math.min(1, Math.sqrt(q / R.buf.length) * 4) * 0.15;
+    const it = items[cur] || {};
+    relief.render(now, {
+      d: RL.d, level,
+      drawTop: (ctx) => drawWith(ctx, () => {
+        g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillStyle = C.gold; g.font = `30px ${UI}`;
+        g.fillText(page <= DAYS ? `Une page par jour avant Ramadan · Jour ${page}` : 'Une page par jour', W / 2, 110);
+        drawTranslation(it);
+      }),
+      drawBottom: (ctx) => drawWith(ctx, () => { g.translate(0, -1600); drawFooter(it); }),
+    });
+    const p = clamp01(t / R.dur);
+    if (now - R.shown > 400) { R.shown = now; $('rbar').style.width = `${(p * 100).toFixed(1)}%`; $('rmsg').textContent = `La version relief se fabrique en rejouant ta récitation : ${Math.round(p * 100)} %.`; }
+  }
+
+  function stopReplay() {
+    if (!replay) return;
+    replay.aborted = true;
+    try { replay.src.stop(); } catch (e) { /* déjà arrêté */ }
+  }
+
+  async function makeRelief() {
+    const ctx = rCtx;
+    $('rgo').hidden = true; $('rbar').style.width = '0';
+    $('rmsg').textContent = 'Préparation des mots en relief…';
+    pickVersion('relief');
+    let audio;
+    try {
+      const [R] = await Promise.all([ensureRelief(), document.fonts.load('40px QPC_SURAHS', '001')]);
+      await R.setPage(reliefLayout(), Date.now());
+      audio = await ctx.decodeAudioData(await lastBlob.arrayBuffer());
+    } catch (e) {
+      console.error('relief', e);
+      $('rmsg').textContent = 'La version relief ne peut pas se fabriquer sur cet appareil.';
+      return;
+    }
+    if (mode !== 'done') return;
+    const src = ctx.createBufferSource(); src.buffer = audio;
+    const an = ctx.createAnalyser(); an.fftSize = 1024;
+    const dest = ctx.createMediaStreamDestination();
+    src.connect(an); src.connect(dest);
+    const gl = $('gl');
+    gl.hidden = false; cv.hidden = true;
+    const mime = pickMime();
+    const opts = { videoBitsPerSecond: 8_000_000, audioBitsPerSecond: 160_000 };
+    if (mime) opts.mimeType = mime;
+    const r = new MediaRecorder(new MediaStream([...gl.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]), opts);
+    const ch = [];
+    r.ondataavailable = (e) => { if (e.data && e.data.size) ch.push(e.data); };
+    if (ctx.state !== 'running') await ctx.resume().catch(() => {});
+    if (ctx.state !== 'running') {
+      gl.hidden = true; cv.hidden = false;
+      $('rgo').hidden = false;
+      $('rmsg').textContent = 'Touche le bouton pour fabriquer la version relief (environ la durée de ta récitation).';
+      return;
+    }
+    replay = { ctx, src, an, buf: new Uint8Array(1024), i: 0, dur: audio.duration, startAt: ctx.currentTime + 0.15, shown: 0, aborted: false };
+    r.start(1000);
+    src.start(replay.startAt);
+    await new Promise((res) => { src.onended = res; });
+    const R = replay; replay = null;
+    const stopped = new Promise((res) => { r.onstop = res; });
+    r.stop(); await stopped;
+    ctx.close().catch(() => {});
+    gl.hidden = true; cv.hidden = false;
+    if (R.aborted) return;
+    rBlob = new Blob(ch, { type: (r.mimeType || 'video/mp4').split(';')[0] });
+    rUrl = URL.createObjectURL(rBlob);
+    $('rbar').style.width = '100%';
+    $('rmsg').textContent = 'Version relief prête.';
+    pickVersion('relief');
+  }
+
+  function pickVersion(v) {
+    version = v;
+    for (const b of document.querySelectorAll('[data-ver]')) b.setAttribute('aria-pressed', String(b.dataset.ver === v));
+    const ready = v === 'page' || rBlob;
+    $('rbox').hidden = v === 'page' || Boolean(rBlob);
+    $('vid').hidden = !ready;
+    const url = v === 'relief' ? rUrl : lastUrl;
+    if (ready && $('vid').getAttribute('src') !== url) $('vid').src = url;
+    $('share').disabled = $('send').disabled = !ready;
   }
 
   /* -------------------------------------------------------------- Envoi */
@@ -764,12 +924,12 @@
     try {
       status('Préparation…');
       if (!blobClient) blobClient = await import(window.__BLOB_CLIENT__);
-      const blob = await blobClient.upload(`jour/${fileName()}`, lastBlob, {
+      const blob = await blobClient.upload(`jour/${fileName()}`, selBlob(), {
         access: 'public',
         handleUploadUrl: '/api/jour/upload',
         clientPayload: code,
-        contentType: lastBlob.type,
-        multipart: lastBlob.size > 20 * 1024 * 1024,
+        contentType: selBlob().type,
+        multipart: selBlob().size > 20 * 1024 * 1024,
         onUploadProgress: (e) => status(`Envoi de la vidéo… ${Math.round(e.percentage)} %`),
       });
       status('Programmation dans Metricool…');
@@ -791,7 +951,7 @@
 
   async function share() {
     if (!lastBlob) return;
-    const file = new File([lastBlob], fileName(), { type: lastBlob.type });
+    const file = new File([selBlob()], fileName(), { type: selBlob().type });
     try {
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({ files: [file], text: $('cap').value });
@@ -802,7 +962,7 @@
       if (e && e.name === 'AbortError') return;
     }
     const a = document.createElement('a');
-    a.href = lastUrl; a.download = file.name;
+    a.href = selUrl(); a.download = file.name;
     document.body.appendChild(a); a.click(); a.remove();
     markDone();
   }
@@ -832,7 +992,9 @@
   $('next').addEventListener('click', () => setPage(page + 1));
   $('send').addEventListener('click', send);
   $('share').addEventListener('click', share);
-  $('redo').addEventListener('click', () => { setPage(page); show('ready'); });
+  $('redo').addEventListener('click', () => { stopReplay(); setPage(page); show('ready'); });
+  for (const b of document.querySelectorAll('[data-ver]')) b.addEventListener('click', () => pickVersion(b.dataset.ver));
+  $('rgo').addEventListener('click', () => { rCtx = newCtx(); makeRelief(); });
   $('opts').addEventListener('click', openDlg);
   $('track').checked = trackOn;
   $('track').addEventListener('change', () => { trackOn = $('track').checked; store.set('track', trackOn); });
@@ -843,7 +1005,7 @@
   for (const b of document.querySelectorAll('[data-mode]')) {
     b.addEventListener('click', () => {
       mode2 = b.dataset.mode; store.set('mode', mode2);
-      applyMode(); syncStage(); setPage(page);
+      applyMode(); setPage(page);
     });
   }
   $('dlgform').addEventListener('submit', () => {
@@ -874,7 +1036,6 @@
         document.fonts.load(`30px ${UI}`, 'Page'),
       ]).catch(() => {});
       applyMode();
-      syncStage();
       setPage(page);
       show('ready');
       // Sans Metricool relié, « Partager » devient le geste principal.

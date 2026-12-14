@@ -33,15 +33,24 @@ mot récité s'illumine. La transcription ne fait que déplacer le surlignage :
 le texte affiché est toujours celui du mushaf. Toucher l'écran reste possible
 et recale le suivi au début du verset.
 
-## Page en volume (WebGL)
+## Version relief 3D (pour les réseaux)
 
-Troisième affichage : la même page, sur la face d'une plaque à tranches dorées
-posée dans l'espace (Three.js, `src/jour/volume.mjs`, chargé à la demande).
-La caméra décrit un huit qui se répète toutes les 21 s ; le décor (anneaux
-d'étoiles à huit branches, rayons en φⁿ, décalés de l'angle d'or) tourne d'un
-huitième de tour par cycle et retombe donc sur lui-même : la vidéo boucle.
-Les périodes 21, 13 et 8 s sont des nombres de Fibonacci consécutifs. C'est
-le canvas WebGL qui est enregistré dans ce mode.
+À la fin d'un enregistrement en affichage Page, l'app fabrique une seconde
+vidéo où chaque mot est en relief : les contours vectoriels des polices QPC
+(lus dans le navigateur avec fontkit) sont extrudés avec un biseau
+(Three.js, `src/jour/relief.mjs`, chargé seulement à ce moment-là). Les mots
+sortent de l'ardoise au début ; le mot récité se remplit d'or de droite à
+gauche, s'allume et monte hors de la page.
+
+Pendant l'enregistrement, l'app note une chronologie (temps, verset en cours,
+position de la voix). La version relief la rejoue en temps réel sur le son de
+la vidéo (décodé avec `decodeAudioData`) : la fabrication dure donc autant que
+la récitation. La caméra suit la récitation : elle cadre le mot en cours,
+change de plan (large, proche, rasant, ligne) à chaque pause de la voix ou
+après 6 à 12 s, accélère avec le rythme et respire avec le volume. Les plans
+et leurs angles sont tirés d'une graine propre à chaque vidéo. Traduction et
+référence restent à plat par-dessus. On choisit ensuite la version à partager
+(Page ou Relief 3D).
 
 ## Déroulé
 

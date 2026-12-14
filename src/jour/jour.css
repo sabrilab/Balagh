@@ -54,7 +54,12 @@ dialog p{margin:0;color:var(--sub)}
   .panel{padding:20px}
 }
 
-.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border-radius:14px;background:var(--bg2)}
+.seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;border-radius:14px;background:var(--bg2)}
 .seg button{min-height:48px;border-radius:10px;color:var(--sub);font-size:15px}
 .seg button[aria-pressed=true]{background:var(--gold);color:#17120a;font-weight:500}
 @media(orientation:portrait){.app.recording canvas{height:78dvh}}
+
+.relief{display:grid;gap:10px;padding:14px;border-radius:14px;background:var(--bg2);color:var(--sub);font-size:15px;line-height:1.45}
+.relief p{margin:0}
+.relief .bar{height:6px;border-radius:3px;background:rgba(240,235,223,.12);overflow:hidden}
+.relief .bar i{display:block;height:100%;width:0;background:var(--gold);transition:width .3s}

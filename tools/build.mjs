@@ -196,12 +196,14 @@ const blobJs = blobBundle.outputFiles[0].text;
 const blobName = `blob-client-${hash(blobJs)}.js`;
 await writeFile(join(PUB, 'assets', blobName), blobJs);
 
+// Version « relief » : three.js + fontkit (lecture des contours des polices
+// du mushaf), chargée seulement à la fin d'un enregistrement.
 const volBundle = await esbuild({
-  entryPoints: [join(ROOT, 'src', 'jour', 'volume.mjs')],
+  entryPoints: [join(ROOT, 'src', 'jour', 'relief.mjs')],
   bundle: true, format: 'esm', platform: 'browser', minify: true, write: false, legalComments: 'none',
 });
 const volJs = volBundle.outputFiles[0].text;
-const volName = `jour-volume-${hash(volJs)}.js`;
+const volName = `jour-relief-${hash(volJs)}.js`;
 await writeFile(join(PUB, 'assets', volName), volJs);
 
 const [jourHtml, jourCss, jourJs] = await Promise.all([
@@ -211,7 +213,7 @@ const jourDoc = fill(jourHtml, [
   ['%%FONTS%%', `/assets/${fontsName}`],
   ['/*%%CSS%%*/', jourCss],
   ['%%DATA_URL%%', `/assets/${dataName}`],
-  ['%%VOLUME%%', `/assets/${volName}`],
+  ['%%RELIEF%%', `/assets/${volName}`],
   ['/*%%JS%%*/', `window.__BLOB_CLIENT__=${JSON.stringify('/assets/' + blobName)};\n${jourJs.replace(/<\/script/gi, '<\\/script')}`],
 ]);
 assertCharset(jourDoc, 'public/jour.html');
