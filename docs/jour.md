@@ -81,3 +81,21 @@ signe de pause, et sans traduction.
 | `METRICOOL_TIMEZONE` | facultatif, `Europe/Paris` par défaut |
 
 `GET /api/jour/envoyer` indique si tout est configuré, sans rien révéler.
+
+## Mode « En vol »
+
+Troisième affichage, à côté de Page et Verset. Les mots de la page (glyphes QPC V1)
+sont extrudés en 3D (`src/jour/vol-gl.mjs`, three.js + fontkit) et posés sur une des
+20 trajectoires du tableau « Le verset en vol » (`src/jour/vol.mjs`). La caméra avance
+avec le curseur du suivi de la voix : le mot récité se pose sur la ligne d'or (1/φ de
+la hauteur) et les six mots suivants sont déjà visibles devant. Le rendu est dessiné
+dans le canvas de la vidéo, donc enregistré tel quel. Avant l'enregistrement, un vol
+de démonstration tourne en boucle.
+
+- Trajectoire : « auto » alterne les variations les plus lisibles selon la page, ou
+  n° 1 à 20 au choix (mémorisé). Le fil de lumière se coupe par une case.
+- Terre et Lune : cartes NASA (via les exemples de three.js) dans `data/space/`,
+  copiées vers `/assets/space/`.
+- Les volumes des mots se fabriquent à la demande, deux par image, autour de la voix,
+  et ceux qui sont loin derrière sont libérés.
+- Sans WebGL : les mots restent à plat, en perspective.

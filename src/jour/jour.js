@@ -32,8 +32,9 @@
   let mode = 'ready';           // ready | rec | done
   let level = 0;
   let showFr = store.get('trad', true);
-  let mode2 = store.get('mode', 'page');   // page : la vraie page du mushaf ; verset : un verset par écran
-  if (mode2 !== 'verset') mode2 = 'page';
+  // page : la vraie page du mushaf ; vol : le verset en vol, en 3D ; verset : un verset par écran
+  let mode2 = store.get('mode', 'page');
+  if (mode2 !== 'verset' && mode2 !== 'vol') mode2 = 'page';
   let sheet = null;             // mise en page QPC de la page courante
 
   const cv = $('cv');
@@ -54,6 +55,47 @@
         .catch((e) => { reliefLoading = null; throw e; });
     }
     return reliefLoading;
+  }
+
+  /* « Le verset en vol » : les mots de la page volent en 3D sur une
+     trajectoire organique, et la caméra avance au rythme de la voix. Le
+     module (three.js) n'est chargé qu'en choisissant ce mode. */
+  const VOL_AUTO = [4, 2, 17, 11, 19, 1, 9, 5, 18, 8];   // variations les plus lisibles, en alternance
+  let vol = null, volLoading = null, volKey = '', volLine = store.get('volLine', true), volVar = store.get('volVar', 0);
+  const volVariant = () => volVar || VOL_AUTO[(page - 1) % VOL_AUTO.length];
+  function ensureVol() {
+    if (vol) return Promise.resolve(vol);
+    if (!volLoading) {
+      volLoading = import(window.__VOL__).then((m) => {
+        const T = `${window.__SPACE__}/`;
+        vol = m.createVol({ day: T + 'earth_atmos_2048.jpg', night: T + 'earth_lights_2048.png', spec: T + 'earth_specular_2048.jpg', clouds: T + 'earth_clouds_1024.jpg', moon: T + 'moon_1024.jpg' });
+        return vol;
+      }).catch((e) => { volLoading = null; throw e; });
+    }
+    return volLoading;
+  }
+  /** Prépare la scène en vol de la page affichée (une fois par page et variation). */
+  function prepVol() {
+    if (mode2 !== 'vol' || !sheet || sheet.p !== page) return;
+    const key = `${page}:${volVariant()}`;
+    if (key === volKey) return;
+    volKey = key;
+    const idx = expectedIndex();
+    const words = [];
+    let last = 0;
+    for (const l of sheet.lines) {
+      if (!l.w) continue;
+      l.w.forEach(([glyph, s, a], i) => {
+        const n = versesOf(s).ar[a - 1].split(' ').filter((w) => w && !PAUSE_ONLY.test(w)).length;
+        const wi = idx.get(`${s}:${a}:${Math.min(l.ks[i], n - 1)}`);
+        last = wi == null ? last : wi;
+        words.push({ t: glyph, wi: last });
+      });
+    }
+    const p = page, vari = volVariant();
+    ensureVol()
+      .then((v) => v.setPage({ fontUrl: `${MUSHAF}/fonts/p${pad3(p)}.woff2`, family: sheet.name, words, variant: vari, seed: p }))
+      .catch((e) => { volKey = ''; console.warn(e); fail('Le mode en vol n’a pas pu se charger. Vérifie la connexion.'); });
   }
 
   /* ------------------------------------------------------------ Corpus */
@@ -282,6 +324,7 @@
       return { w: l.w, widths, ks, sum: widths.reduce((a, b) => a + b, 0) };
     });
     sheet = { p, name, size, lines, special };
+    prepVol();
   }
 
   function drawPage() {
@@ -399,7 +442,33 @@
     g.restore();
   }
 
+  /** Curseur du vol : la voix pendant l'enregistrement ; avant, une démonstration lente. */
+  function volCursor(now) {
+    if (mode === 'rec') return cursor;
+    const n = expectedList.cache || (expectedList.cache = { p: -1, n: 0 });
+    if (n.p !== page) { n.p = page; n.n = expectedList().length; }
+    return ((now / 1000) * 1.3) % Math.max(8, n.n);
+  }
+
+  function drawVol(now) {
+    const it = items[cur];
+    if (!vol || !vol.ready || !sheet || sheet.p !== page) {
+      g.fillStyle = '#02040A'; g.fillRect(0, 0, W, H);
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = C.sub; g.font = `36px ${UI}`;
+      g.fillText('Préparation du vol…', W / 2, 960);
+      return;
+    }
+    vol.draw(g, W, H, { cursor: volCursor(now), level, now, line: volLine, family: sheet.name });
+    if (!it) return;
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = 'rgba(201,162,92,.85)'; g.font = `30px ${UI}`;
+    g.fillText(page <= DAYS ? `Une page par jour avant Ramadan · Jour ${page}` : 'Une page par jour', W / 2, 110);
+    drawTranslation(it);
+    drawFooter(it);
+  }
+
   function draw(now) {
+    if (mode2 === 'vol') { drawVol(now); return; }
     g.drawImage(pattern, 0, 0);
 
     // Halo qui respire avec la voix.
@@ -514,15 +583,26 @@
     return 1 - d[n] / Math.max(m, n);
   }
 
-  function buildExpected() {
-    expected = [];
+  function expectedList() {
+    const out = [];
     for (const it of items) {
-      if (it.kind === 'basmala') Q.basmala.ar.split(' ').forEach((w) => expected.push({ s: it.s, a: 0, k: -1, n: norm(w) }));
+      if (it.kind === 'basmala') Q.basmala.ar.split(' ').forEach((w) => out.push({ s: it.s, a: 0, k: -1, n: norm(w) }));
       if (it.kind === 'verse') {
         versesOf(it.s).ar[it.a - 1].split(' ').filter((w) => w && !PAUSE_ONLY.test(w))
-          .forEach((w, k) => expected.push({ s: it.s, a: it.a, k, n: norm(w) }));
+          .forEach((w, k) => out.push({ s: it.s, a: it.a, k, n: norm(w) }));
       }
     }
+    return out;
+  }
+  /** "s:a:k" -> rang du mot dans le suivi de la voix (même ordre que expected). */
+  function expectedIndex() {
+    const m = new Map();
+    expectedList().forEach((e, i) => m.set(`${e.s}:${e.a}:${e.k}`, i));
+    return m;
+  }
+
+  function buildExpected() {
+    expected = expectedList();
     pos = 0; heard = null; target = 0; cursor = 0; pace = 1.2;
     glyphIndex = new Map();
     expected.forEach((e, i) => glyphIndex.set(`${e.s}:${e.a}:${e.k}`, i));
@@ -616,6 +696,7 @@
     cur = 0; prevIdx = 0; switchedAt = performance.now() - 1000;
     layoutCache.clear();
     if (pageLike() && (!sheet || sheet.p !== page)) loadSheet(page).catch(() => fail('Impossible de charger la page du mushaf.'));
+    else prepVol();
     const di = dayIndex();
     const left = Math.round((RAMADAN - today()) / 864e5);
     $('kick').textContent = left > 0 ? `Une page par jour · Ramadan dans ${left} jour${left > 1 ? 's' : ''}` : 'Ramadan Moubarak';
@@ -628,9 +709,14 @@
 
   function applyMode() {
     for (const b of document.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', String(b.dataset.mode === mode2));
-    $('hint').textContent = pageLike()
+    $('hint').textContent = mode2 === 'vol'
+      ? 'Les mots de la page volent en 3D et la caméra avance au rythme de ta voix : tu vois arriver les mots suivants. Avec le suivi de la voix, le vol suit chaque mot ; sans, touche l’écran à chaque fin de verset.'
+      : pageLike()
       ? 'La page du mushaf s’affiche telle qu’imprimée. Récite en la lisant ; si tu veux, touche l’écran à chaque fin de verset pour le surligner en or.'
       : 'Un verset par écran, avec sa traduction. Touche l’écran à chaque fin de verset : la vidéo suit ta récitation.';
+    $('volopt').hidden = mode2 !== 'vol';
+    $('vnum').textContent = volVar ? `n° ${volVar}` : `auto (n° ${volVariant()})`;
+    $('vline').checked = volLine;
   }
 
   function show(step) {
@@ -692,6 +778,7 @@
     rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
     rec.start(1000);
     timeline = []; recStart = performance.now(); recMode = mode2;
+    if (mode2 === 'vol' && vol) vol.reset();
     const tracking = startTracking();
     try { wake = await navigator.wakeLock.request('screen'); } catch (e) { wake = null; }
 
@@ -731,6 +818,8 @@
     rBlob = null; rUrl && URL.revokeObjectURL(rUrl); rUrl = null;
     show('done');
     pickVersion('page');
+    // La vidéo en vol est déjà en 3D : pas de version relief à fabriquer.
+    $('vers').hidden = recMode === 'vol';
     // La version relief se fabrique tout de suite, pendant qu'on relit la page.
     if (recMode === 'page' && timeline.length > 10) makeRelief();
     else $('rmsg').textContent = 'La version relief n’existe que pour l’affichage Page.';
@@ -1002,6 +1091,14 @@
     $('track').disabled = true; $('track').checked = false; trackOn = false;
     $('trackl').lastChild.textContent = ' Suivi de la voix indisponible sur ce navigateur';
   }
+  const stepVar = (d) => {
+    // 0 = automatique, puis 1 à 20.
+    volVar = (volVar + d + 21) % 21; store.set('volVar', volVar);
+    applyMode(); prepVol();
+  };
+  $('vprev').addEventListener('click', () => stepVar(-1));
+  $('vnext').addEventListener('click', () => stepVar(1));
+  $('vline').addEventListener('change', () => { volLine = $('vline').checked; store.set('volLine', volLine); });
   for (const b of document.querySelectorAll('[data-mode]')) {
     b.addEventListener('click', () => {
       mode2 = b.dataset.mode; store.set('mode', mode2);

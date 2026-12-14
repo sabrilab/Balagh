@@ -38,9 +38,19 @@
 
     <!-- Avant l'enregistrement -->
     <div class="step" id="s-ready">
-      <div class="seg" role="group" aria-label="Affichage">
+      <div class="seg three" role="group" aria-label="Affichage">
         <button type="button" data-mode="page" aria-pressed="true">Page</button>
+        <button type="button" data-mode="vol" aria-pressed="false">En vol</button>
         <button type="button" data-mode="verset" aria-pressed="false">Verset</button>
+      </div>
+      <div class="volopt" id="volopt" hidden>
+        <div class="vpick">
+          <span>Trajectoire</span>
+          <button type="button" class="round" id="vprev" aria-label="Trajectoire précédente">‹</button>
+          <b id="vnum">auto</b>
+          <button type="button" class="round" id="vnext" aria-label="Trajectoire suivante">›</button>
+        </div>
+        <label class="chk"><input type="checkbox" id="vline" checked> Fil de lumière sous le verset</label>
       </div>
       <p class="hint" id="hint"></p>
       <label class="chk" id="trackl"><input type="checkbox" id="track" checked> Suivre ma voix et surligner le mot récité</label>
@@ -61,7 +71,7 @@
 
     <!-- Après -->
     <div class="step" id="s-done" hidden>
-      <div class="seg two" role="group" aria-label="Version">
+      <div class="seg two" id="vers" role="group" aria-label="Version">
         <button type="button" data-ver="page" aria-pressed="true">Page</button>
         <button type="button" data-ver="relief" aria-pressed="false">Relief 3D</button>
       </div>
@@ -98,7 +108,7 @@
   </form>
 </dialog>
 
-<script>window.__QURAN_URL__ = "%%DATA_URL%%"; window.__MUSHAF__ = "/assets/mushaf"; window.__RELIEF__ = "%%RELIEF%%";</script>
+<script>window.__QURAN_URL__ = "%%DATA_URL%%"; window.__MUSHAF__ = "/assets/mushaf"; window.__RELIEF__ = "%%RELIEF%%"; window.__VOL__ = "%%VOL%%"; window.__SPACE__ = "/assets/space";</script>
 <script>/*%%JS%%*/</script>
 </body>
 </html>
