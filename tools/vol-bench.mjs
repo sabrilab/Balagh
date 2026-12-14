@@ -8,12 +8,13 @@ const m = await import(new URL('../src/jour/vol.mjs', import.meta.url).href);
 const N = +process.env.N || 150, pace = +process.env.PACE || 1.2;
 const only = process.env.ONLY ? process.env.ONLY.split(',').map(Number) : null;
 const rows = [];
-for (let vi = 1; vi <= m.VARIATIONS; vi++) {
+const NA = +process.env.ALEA || 0;
+for (let vi = 1; vi <= (NA || m.VARIATIONS); vi++) {
   const monde = process.env.MONDE;
   if (only && !only.includes(vi)) continue;
   const vol = m.createVol({});
   const words = Array.from({ length: N }, (_, i) => ({ t: String.fromCharCode(0xFB51 + (i * 7) % 150), wi: i }));
-  await vol.setPage({ fontUrl: '', family: 'x', words, variant: vi, seed: 3, monde });
+  await vol.setPage({ fontUrl: '', family: 'x', words, variant: NA ? 0 : vi, alea: vi * 7919, seed: 3, monde });
   const W = 1080, H = 1920; let now = 1000, cur = 0, bad = { mirror: 0, tilt: 0, side: 0, big: 0, small: 0, cut: 0 }, n = 0, prev = null, jerk = 0, worst = {};
   const mins = { along: 9, upright: 9, facing: 9, inside: 9, width: 9, em: 9, clearance: 99 }; let maxW = 0;
   while (cur < N - 0.5) {

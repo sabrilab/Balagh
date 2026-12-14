@@ -72,6 +72,9 @@
   const MONDES = [['univers', 'Univers', 'Étoiles, Terre et Lune'], ['desert', 'Désert', 'Dunes à l’heure dorée'], ['vallee', 'Rivière et montagnes', 'Une rivière entre les sommets'],
     ['ocean', 'Océan', 'Le large, soleil bas'], ['ciel', 'Ciel', 'Au-dessus des nuages'], ['foret', 'Forêt', 'Sapins dans la brume'], ['neige', 'Neige', 'Nuit polaire, aurore']];
   const COULOIRS = [21, 22, 23, 24, 25];
+  // La trajectoire est tirée au hasard : un nouveau tirage à chaque page et après chaque vidéo.
+  const tirage = () => Math.floor(Math.random() * 1e9);
+  let volAlea = tirage();
   let volMonde = store.get('monde', 'univers');
   if (!MONDES.some((m) => m[0] === volMonde)) volMonde = 'univers';
   const volList = () => (volMonde === 'univers' ? VOL_OK : COULOIRS);
@@ -93,7 +96,7 @@
   /** Prépare la scène en vol de la page affichée (une fois par page et variation). */
   function prepVol() {
     if (mode2 !== 'vol' || !sheet || sheet.p !== page) return;
-    const key = `${page}:${volVariant()}:${volMonde}`;
+    const key = `${page}:${volAlea}:${volMonde}`;
     if (key === volKey) return;
     volKey = key;
     const idx = expectedIndex();
@@ -108,9 +111,9 @@
         words.push({ t: glyph, wi: last });
       });
     }
-    const p = page, vari = volVariant();
+    const p = page;
     ensureVol()
-      .then((v) => v.setPage({ fontUrl: `${MUSHAF}/fonts/p${pad3(p)}.woff2`, family: sheet.name, words, variant: vari, seed: p, monde: volMonde }))
+      .then((v) => v.setPage({ fontUrl: `${MUSHAF}/fonts/p${pad3(p)}.woff2`, family: sheet.name, words, variant: 0, alea: volAlea, seed: p, monde: volMonde }))
       .catch((e) => { volKey = ''; console.warn(e); fail('Le mode en vol n’a pas pu se charger. Vérifie la connexion.'); });
   }
 
@@ -797,7 +800,7 @@
     'Roulis', 'Montée douce', 'Arcs de Fibonacci', 'Pétales', 'Rasant', 'Vue haute', 'Hélice qui respire', 'Spirale inclinée', 'Torsade', 'Grande spirale',
     'Fil de l’eau', 'Travelling', 'Grand virage', 'Survol', 'Rase-mottes'];
   function renderLib() {
-    const cur = mode2 === 'vol' ? `vol:${volList().includes(volVar) ? volVar : 0}` : mode2;
+    const cur = mode2;
     const curM = mode2 === 'vol' ? `monde:${volMonde}` : '';
     // Vignette : le vrai tracé de la trajectoire, du trait fin (loin) au trait épais (près).
     const trace = (n) => {
@@ -815,9 +818,6 @@
     $('libgrid').innerHTML = [
       '<h3>Mondes</h3>',
       ...MONDES.map(([k, nom, sous]) => card(`monde:${k}`, nom, sous, `m m-${k}`)),
-      '<h3>Trajectoire</h3>',
-      card('vol:0', 'Automatique', `Change chaque jour · « ${VOL_NAMES[volAuto() - 1]} » aujourd’hui`, 'v', volAuto()),
-      ...volList().map((n) => card(`vol:${n}`, VOL_NAMES[n - 1], volMonde === 'univers' ? `Vol n° ${n}` : 'Au ras du paysage', `v v${(n % 5) + 1}`, n)),
       '<h3>Sans la 3D</h3>',
       card('page', 'Page du mushaf', 'La page imprimée, mot à mot', 'p'),
       card('verset', 'Un verset par écran', 'Avec la traduction', 'p'),
@@ -1253,11 +1253,11 @@
   $('adv').addEventListener('click', () => manual(1));
   $('back').addEventListener('click', () => manual(-1));
   $('tap').addEventListener('pointerdown', (e) => { e.preventDefault(); manual(1); });
-  $('prev').addEventListener('click', () => setPage(page - 1));
-  $('next').addEventListener('click', () => setPage(page + 1));
+  $('prev').addEventListener('click', () => { volAlea = tirage(); setPage(page - 1); });
+  $('next').addEventListener('click', () => { volAlea = tirage(); setPage(page + 1); });
   $('send').addEventListener('click', send);
   $('share').addEventListener('click', share);
-  $('redo').addEventListener('click', () => { stopReplay(); setPage(page); show('ready'); });
+  $('redo').addEventListener('click', () => { stopReplay(); volAlea = tirage(); setPage(page); show('ready'); });
   for (const b of document.querySelectorAll('[data-ver]')) b.addEventListener('click', () => pickVersion(b.dataset.ver));
   $('rgo').addEventListener('click', () => { rCtx = newCtx(); makeRelief(); });
   $('opts').addEventListener('click', openDlg);
@@ -1279,9 +1279,9 @@
     if (!b) return;
     const [m, v] = b.dataset.style.split(':');
     if (m === 'monde') {
-      // Choisir un monde garde la bibliothèque ouverte : ses trajectoires s'affichent.
       volMonde = v; store.set('monde', v); mode2 = 'vol'; store.set('style', 'vol');
       applyMode(); setPage(page); prepVol();
+      $('lib').close();
       return;
     }
     mode2 = m; store.set('style', mode2);

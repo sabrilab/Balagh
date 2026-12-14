@@ -145,7 +145,8 @@ export function terrain(key, pts) {
     const k = (pts[lo][2] - z) / ((pts[lo][2] - pts[hi][2]) || 1);
     return pts[lo][0] + (pts[hi][0] - pts[lo][0]) * k;
   };
-  const y0 = pts[0][1] - M.clear;
+  let ymin = Infinity; for (const p of pts) ymin = Math.min(ymin, p[1]);
+  const y0 = ymin - M.clear;   // le sol passe sous le point le plus bas du fil
   const rel = M.relief ? RELIEF[M.relief] : null;
   const eau = M.eau ? y0 + M.eau.y : -Infinity;
   const land = (x, z) => (rel ? y0 + rel(x, z, Math.abs(x - cx(z))) : -Infinity);
