@@ -129,3 +129,13 @@ Univers (le décor d'origine), Désert, Rivière et montagnes, Océan, Ciel, For
   (`setViewOffset`) pour que lettres et décor ne glissent pas l'un sur l'autre.
 - Attention au sens des triangles du relief et aux `smoothstep` à bornes inversées
   (résultat indéfini en GLSL) : les deux ont déjà fait disparaître le décor.
+
+### Trajectoire au hasard et traînée
+
+L'application n'offre plus de choix de trajectoire : `hasard(alea, TOTAL, plat)` dans
+`vol.mjs` en tire une à chaque page et après chaque vidéo. Le fil avance vers -z en
+ondulant ; ses longueurs d'onde se suivent en rapport φ et ses amplitudes en φ³, et
+l'amplitude est bornée pour que le virage le plus serré garde un rayon de 16. La caméra
+se tient en avant de la voix et regarde vers l'arrière : le mot lu est devant, les mots
+récités restent en or et s'éloignent derrière lui (ils ne s'effacent plus). Banc
+d'essai : `ALEA=200 MONDE=vallee JUMP=1 node tools/vol-bench.mjs`.

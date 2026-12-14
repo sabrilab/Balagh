@@ -34,7 +34,7 @@ const GAP = 0.34, LEAD = 5, TAIL = 9;
 const CUT = 30;          // au-delà de cette distance sur le fil, la caméra coupe au lieu de voler
 const RIG = [[-2.4, 1 / 9], [-1.2, 2 / 9], [0, 3 / 9], [1.2, 2 / 9], [2.4, 1 / 9]];
 const AHEAD = 6;        // mots déjà visibles devant la voix
-const BEHIND = 40;      // au-delà, les volumes des mots passés sont libérés
+const BEHIND = 90;      // au-delà, les volumes des mots passés sont libérés
 
 /* Les 20 trajectoires du tableau « Le verset en vol », numérotées de 1 à 20.
    Chacune : F(t) pour t de 0 à 1 (mise à l'échelle pour porter la page),
@@ -70,6 +70,34 @@ const VARS = [
   { up: 'Y', couloir: 1, F: (t) => [Math.sin(t * TAU * 1.5) * 0.05 + Math.sin(t * TAU * 0.5) * 0.05, 0, -t], o: [-3.4, -0.25, 3.0], ahead: 2.6, worldUp: 0.5 },
 ];
 export const COULOIRS = [21, 22, 23, 24, 25];
+
+/* La trajectoire tirée au hasard, celle de l'application : jamais deux fois la
+   même, toujours réglée sur le nombre d'or. Le fil avance vers -z en ondulant ;
+   ses ondulations s'emboîtent comme les notes d'un accord : chaque longueur
+   d'onde vaut la précédente divisée par φ, chaque amplitude la précédente
+   divisée par φ³. La plus grande amplitude est bornée pour que le virage le
+   plus serré garde un rayon d'au moins RAYON (largeurs de mot) : la caméra
+   n'a donc jamais de virage brusque à négocier. Elle se tient un peu en avant
+   de la voix et regarde vers l'arrière : le mot lu est au premier plan et les
+   mots déjà récités s'éloignent derrière lui en une traînée d'or. */
+const RAYON = 16;
+export function hasard(alea, TOTAL, plat) {
+  const r = rng((alea >>> 0) * 2654435761 + 97);
+  const onde = (amp) => {
+    const l0 = 80 + r() * 70;                       // plus grande longueur d'onde, en largeurs de mot
+    // courbure de la somme <= somme des A_k (2π/λ_k)² = A0 (2π/λ0)² (1 + 1/φ + 1/φ²) = 2 A0 (2π/λ0)²
+    const A0 = amp * (l0 / TAU) ** 2 / (2 * RAYON);
+    const ph = [r() * TAU, r() * TAU, r() * TAU];
+    return (s) => { let x = 0; for (let k = 0; k < 3; k++) x += (A0 / PHI ** (3 * k)) * Math.sin(TAU * s * PHI ** k / l0 + ph[k]); return x; };
+  };
+  const X = onde(0.55 + r() * 0.45), Yw = plat ? () => 0 : onde((0.3 + r() * 0.3) / PHI);
+  const side = 4.3 + r() * 0.9, haut = side / PHI ** 3 * (0.8 + r() * 0.7), avant = side * (1.05 + r() * 0.25);
+  return {
+    up: 'Y', couloir: 1, alea: 1, worldUp: 0.5,
+    F: (t) => [X(t * TOTAL), Yw(t * TOTAL), -t * TOTAL],
+    o: [avant, haut, side], ahead: -side * (1.2 + r() * 0.3),
+  };
+}
 
 // Quarts de cercle aux rayons de Fibonacci (1, 1, 2, 3, 5, 8, 13), à plat.
 function fibArcs(t) {
@@ -231,12 +259,12 @@ export function createVol(tex) {
    * suivi de la voix }], dans l'ordre de lecture. family : nom de la police
    * déjà chargée dans la page (rendu à plat, et mesure). variant : 1 à 20.
    */
-  async function setPage({ fontUrl, family, words, variant, seed, monde }) {
-    let vi = ((variant - 1) % VARIATIONS + VARIATIONS) % VARIATIONS;
+  async function setPage({ fontUrl, family, words, variant, seed, monde, alea }) {
+    let vi = (((variant || 1) - 1) % VARIATIONS + VARIATIONS) % VARIATIONS;
     const paysage = monde && monde !== 'univers' && MONDES[monde] ? monde : null;
     // Un paysage a un sol : seules les trajectoires « couloir » y volent.
     if (paysage && !VARS[vi].couloir) vi = COULOIRS[(seed || 0) % COULOIRS.length] - 1;
-    const v = VARS[vi];
+    let v = VARS[vi];
     const mc = document.createElement('canvas').getContext('2d');
     mc.font = `100px ${family}`;
     let s = LEAD;
@@ -247,6 +275,8 @@ export function createVol(tex) {
       return o;
     });
     const TOTAL = s + TAIL;
+    // Sans numéro de trajectoire : celle du hasard, propre à ce tirage.
+    if (!variant) { v = hasard(alea == null ? seed || 1 : alea, TOTAL, Boolean(paysage)); vi = 30 + ((alea || 0) % 97); }
     const path = buildPath(v, TOTAL);
     const r = rng((seed || 1) * 101 + vi * 7 + 7);
     // Poussière proche, le long du fil : elle donne le vol par parallaxe.
@@ -402,7 +432,7 @@ export function createVol(tex) {
     if (pr[2] > 0.1) {
       let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
       const ciK = si;
-      for (let i = Math.max(0, ciK - 1); i <= Math.min(N - 1, ciK + 2); i++) {
+      for (let i = Math.max(0, ciK - (v.alea ? 3 : 1)); i <= Math.min(N - 1, ciK + (v.alea ? 1 : 2)); i++) {
         const w = W0[i];
         if (w.wi > cursor + AHEAD - 1.5) continue;    // pas encore apparu
         const F2 = frame(v, path, w.c);
@@ -540,7 +570,7 @@ export function createVol(tex) {
     // Les mots : ceux qui sont autour de la voix, déjà là quelques mots en avance.
     const ci = rd.i;
     const list = [];
-    const i0 = Math.max(0, ci - 30), i1 = Math.min(N - 1, ci + AHEAD + 4);
+    const i0 = Math.max(0, ci - 70), i1 = Math.min(N - 1, ci + AHEAD + 4);
     for (let i = i0; i <= i1; i++) {
       const w = W0[i];
       const reveal = smooth((cursor + AHEAD - w.wi) / 2.2);
@@ -560,7 +590,7 @@ export function createVol(tex) {
         const inside = Math.min(x - bx - m, bx + bw - m - x, y - SY - SH * 0.1, SY + SH * 0.86 - y);
         edge = Math.min(edge, q[2] < 0.35 ? 0 : smooth(inside / (SW * 0.06)));
       }
-      if ((i >= ci && i <= ci + 2) || (i >= si && i <= si + 1)) edge = Math.max(edge, 0.85);   // le mot lu et les suivants ne s'éteignent jamais
+      if ((i >= ci - (v.alea ? 4 : 0) && i <= ci + (v.alea ? 1 : 2)) || (i >= si && i <= si + 1)) edge = Math.max(edge, 0.85);   // le mot lu et les suivants ne s'éteignent jamais
       if (edge <= 0.001) continue;
       list.push({ i, z: p0[2], O, F2, reveal, d, edge });
     }
@@ -568,12 +598,12 @@ export function createVol(tex) {
       // Volumes à fabriquer : d'abord le plus proche de la voix, deux par image.
       let made = 0;
       for (let i = ci; i <= Math.min(N - 1, ci + AHEAD + 10) && made < 1; i++) if (!GL.built(i)) { GL.build(i); made++; }
-      for (let i = ci - 1; i >= Math.max(0, ci - 30) && made < 1; i--) if (!GL.built(i)) { GL.build(i); made++; }
+      for (let i = ci - 1; i >= Math.max(0, ci - 70) && made < 1; i--) if (!GL.built(i)) { GL.build(i); made++; }
       for (let i = 0; i < ci - BEHIND; i++) GL.drop(i);
       const ws = new Array(N);
       for (const it of list) {
         const w = W0[it.i], F2 = it.F2;
-        const alpha = it.edge * (it.d >= 1 ? Math.max(0.45, 1 - Math.max(0, sc - w.c - 5) / 18) : it.d > 0 ? 1 : Math.min(1, it.reveal * 1.1));
+        const alpha = it.edge * (it.d >= 1 ? Math.max(0.7, 1 - Math.max(0, sc - w.c - 30) / 60) : it.d > 0 ? 1 : Math.min(1, it.reveal * 1.1));
         ws[it.i] = { O: it.O, T: F2.T, U: F2.U, B: F2.B, reveal: it.reveal, d: it.d, alpha, visible: true };
       }
       const focus = add(at(path, sRead), mul(fr.B, 0.9));

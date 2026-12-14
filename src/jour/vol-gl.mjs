@@ -58,7 +58,7 @@ export function createVerseGL(tex) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.06).texture;
   scene.environmentIntensity = 0.75;
-  scene.fog = new THREE.Fog(0x000000, 14, 40);   // les mots lointains se fondent dans le noir
+  scene.fog = new THREE.Fog(0x000000, 26, 95);   // les mots lointains se fondent dans le noir
 
   const key = new THREE.DirectionalLight(0xfff0dc, 2.6);
   const rim = new THREE.DirectionalLight(0x8fb4ff, 1.1);
@@ -73,12 +73,12 @@ export function createVerseGL(tex) {
   let font = null, em = 1000, words = [], meshes = [];
 
   /* Matière des lettres et lumière, selon le monde (voir vol-monde.mjs). */
-  const LOOK0 = { color: 0xe7ddc8, sheen: 0xfff1d6, rough: 0.5, fog: 0x000000, fogNear: 14, fogFar: 40 };
+  const LOOK0 = { color: 0xe7ddc8, sheen: 0xfff1d6, rough: 0.5, fog: 0x000000, fogNear: 26, fogFar: 95 };
   const LUM0 = { key: 0xfff0dc, keyI: 2.6, rim: 0x8fb4ff, rimI: 1.1, sky: 0x5a6c8f, ground: 0x090a0c, hemiI: 0.25, env: 0.75 };
   let look = LOOK0;
   const monde = createMondeGL(renderer);
   function setLook(mots, lum) {
-    look = mots ? { ...LOOK0, fogNear: 22, fogFar: 85, ...mots } : LOOK0;
+    look = mots ? { ...LOOK0, fogNear: 34, fogFar: 130, ...mots } : LOOK0;
     const L = lum || LUM0;
     key.color.set(L.key); key.intensity = L.keyI; rim.color.set(L.rim); rim.intensity = L.rimI;
     fill.color.set(L.sky); fill.groundColor.set(L.ground); fill.intensity = L.hemiI;
