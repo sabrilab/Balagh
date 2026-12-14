@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as fontkit from 'fontkit';
+import { createMondeGL } from './vol-monde-gl.mjs';
 
 const BASE = 0.285;   // ligne de base sous le milieu du em (textBaseline middle)
 
@@ -71,6 +72,21 @@ export function createVerseGL(tex) {
 
   let font = null, em = 1000, words = [], meshes = [];
 
+  /* Matière des lettres et lumière, selon le monde (voir vol-monde.mjs). */
+  const LOOK0 = { color: 0xe7ddc8, sheen: 0xfff1d6, rough: 0.5, fog: 0x000000, fogNear: 14, fogFar: 40 };
+  const LUM0 = { key: 0xfff0dc, keyI: 2.6, rim: 0x8fb4ff, rimI: 1.1, sky: 0x5a6c8f, ground: 0x090a0c, hemiI: 0.25, env: 0.75 };
+  let look = LOOK0;
+  const monde = createMondeGL(renderer);
+  function setLook(mots, lum) {
+    look = mots ? { ...LOOK0, fogNear: 22, fogFar: 85, ...mots } : LOOK0;
+    const L = lum || LUM0;
+    key.color.set(L.key); key.intensity = L.keyI; rim.color.set(L.rim); rim.intensity = L.rimI;
+    fill.color.set(L.sky); fill.groundColor.set(L.ground); fill.intensity = L.hemiI;
+    scene.environmentIntensity = L.env;
+    scene.fog.color.set(look.fog); scene.fog.near = look.fogNear; scene.fog.far = look.fogFar;
+    for (const M of meshes) if (M && M.mesh) { M.mesh.material.color.set(look.color); M.mesh.material.sheenColor.set(look.sheen); M.mesh.material.roughness = look.rough; }
+  }
+
   /** Nouvelle page : la police de la page et la liste de ses mots ({ t }). */
   async function setWords(fontUrl, list) {
     const buf = new Uint8Array(await (await fetch(fontUrl)).arrayBuffer());
@@ -109,8 +125,8 @@ export function createVerseGL(tex) {
     geo.computeVertexNormals();
     const u = { uSplit: { value: 1e9 }, uGlow: { value: 0 }, uDone: { value: 0 }, uT: { value: 0 }, uSeed: { value: (i * 2.399) % 10 } };
     const mat = new THREE.MeshPhysicalMaterial({
-      color: 0xe7ddc8, roughness: 0.5, metalness: 0.0,
-      sheen: 0.6, sheenRoughness: 0.5, sheenColor: new THREE.Color(0xfff1d6),
+      color: look.color, roughness: look.rough, metalness: 0.0,
+      sheen: 0.6, sheenRoughness: 0.5, sheenColor: new THREE.Color(look.sheen),
       clearcoat: 0.18, clearcoatRoughness: 0.55,
       bumpMap: grain, bumpScale: 0.45,
     });
@@ -245,12 +261,15 @@ export function createVerseGL(tex) {
    */
   function render(st) {
     if (renderer.domElement.width !== st.W || renderer.domElement.height !== st.H) { renderer.setSize(st.W, st.H, false); }
-    camera.fov = st.fovY; camera.aspect = st.W / st.H; camera.updateProjectionMatrix();
+    camera.fov = st.fovY; camera.aspect = st.W / st.H;
+    if (st.shift) camera.setViewOffset(st.W, st.H, -st.shift[0], -st.shift[1], st.W, st.H); else camera.clearViewOffset();
+    camera.updateProjectionMatrix();
     camera.position.set(...st.cam.C); camera.up.set(...st.cam.Up); camera.lookAt(...st.cam.L);
     const Lg = st.light;
     key.position.set(st.cam.L[0] + Lg[0] * 10, st.cam.L[1] + Lg[1] * 10, st.cam.L[2] + Lg[2] * 10);
     key.target.position.set(...st.cam.L);
-    rim.position.set(st.cam.L[0] - Lg[0] * 8, st.cam.L[1] + 3, st.cam.L[2] - Lg[2] * 8);
+    if (st.rim) rim.position.set(st.cam.L[0] + st.rim[0] * 8, st.cam.L[1] + st.rim[1] * 8, st.cam.L[2] + st.rim[2] * 8);
+    else rim.position.set(st.cam.L[0] - Lg[0] * 8, st.cam.L[1] + 3, st.cam.L[2] - Lg[2] * 8);
     rim.target.position.set(...st.cam.L);
     if (st.focus) voice.position.set(st.focus[0], st.focus[1], st.focus[2]);
     voice.intensity = 0.4 + st.lv * 9;
@@ -275,5 +294,5 @@ export function createVerseGL(tex) {
     renderer.render(scene, camera);
     return canvas;
   }
-  return { setWords, build, drop, render, renderBodies, canvas, built: (i) => Boolean(meshes[i]) };
+  return { setWords, build, drop, render, renderBodies, canvas, built: (i) => Boolean(meshes[i]), setLook, monde };
 }

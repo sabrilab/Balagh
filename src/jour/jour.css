@@ -89,6 +89,15 @@ h3{font:500 13px/1.2 'IBM Plex Sans',sans-serif;margin:22px 0 4px;color:var(--su
 .card i{display:block;width:100%;aspect-ratio:16/10;border-radius:13px;margin-bottom:8px;
   background:radial-gradient(60% 80% at 70% 120%,rgba(90,140,255,.55),transparent 60%),radial-gradient(40% 50% at 30% 30%,rgba(241,213,148,.5),transparent 70%),#050A16}
 .card i svg{display:block;width:100%;height:100%}
+.libgrid h3{grid-column:1/-1;margin:14px 0 2px}
+.libgrid h3:first-child{margin-top:0}
+.card.m-univers i{background:radial-gradient(60% 80% at 70% 120%,rgba(90,140,255,.6),transparent 60%),radial-gradient(3px 3px at 25% 30%,#fff,transparent),radial-gradient(2px 2px at 60% 20%,#fff,transparent),radial-gradient(2px 2px at 80% 55%,#ffe,transparent),#050A16}
+.card.m-desert i{background:radial-gradient(18% 26% at 24% 44%,#fff3d0,transparent 70%),radial-gradient(90% 60% at 30% 118%,#b96f33 60%,transparent 61%),radial-gradient(90% 55% at 85% 112%,#dca35f 60%,transparent 61%),linear-gradient(#2c4f8c,#f6c88e 62%)}
+.card.m-vallee i{background:linear-gradient(100deg,transparent 46%,#7fb7c2 47%,#b9dbe0 53%,transparent 54%) 0 100%/100% 34% no-repeat,conic-gradient(from 150deg at 22% 38%,#3d4a50 0 60deg,transparent 0) ,conic-gradient(from 150deg at 74% 30%,#566067 0 60deg,transparent 0),linear-gradient(#21457e,#f2d3b4 60%,#2f4a2c 61%)}
+.card.m-ocean i{background:radial-gradient(14% 20% at 30% 52%,#ffe2b0,transparent 70%),linear-gradient(#16356e,#f7b98a 55%,#0d4a6b 56%,#06283f)}
+.card.m-ciel i{background:radial-gradient(40% 30% at 30% 96%,#fff 60%,transparent 62%),radial-gradient(45% 34% at 70% 104%,#fbeee8 60%,transparent 62%),radial-gradient(30% 22% at 52% 90%,#fff 60%,transparent 62%),linear-gradient(#2d62c0,#ffe2cc 80%)}
+.card.m-foret i{background:conic-gradient(from 165deg at 20% 30%,#16241a 0 30deg,transparent 0),conic-gradient(from 165deg at 45% 22%,#1d2f22 0 30deg,transparent 0),conic-gradient(from 165deg at 72% 34%,#23382a 0 30deg,transparent 0),linear-gradient(#5c7f8e,#e8e2c6 70%,#3a4a34)}
+.card.m-neige i{background:radial-gradient(60% 30% at 40% 20%,rgba(60,255,160,.55),transparent 70%),radial-gradient(50% 24% at 70% 34%,rgba(150,90,255,.4),transparent 70%),conic-gradient(from 150deg at 30% 55%,#dfe9ff 0 60deg,transparent 0),linear-gradient(#03081a,#15305a 70%,#cfdcf5 71%)}
 .card.p i{background:linear-gradient(160deg,#1A2440,#0B1220);box-shadow:inset 0 0 0 1px rgba(210,172,98,.35)}
 .card.v2 i{background:radial-gradient(70% 70% at 20% 110%,rgba(90,140,255,.55),transparent 60%),radial-gradient(30% 40% at 70% 40%,rgba(241,213,148,.55),transparent 70%),#050A16}
 .card.v3 i{background:radial-gradient(50% 50% at 80% 20%,rgba(255,240,210,.5),transparent 60%),radial-gradient(40% 50% at 30% 60%,rgba(241,213,148,.45),transparent 70%),#050A16}

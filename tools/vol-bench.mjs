@@ -9,12 +9,13 @@ const N = +process.env.N || 150, pace = +process.env.PACE || 1.2;
 const only = process.env.ONLY ? process.env.ONLY.split(',').map(Number) : null;
 const rows = [];
 for (let vi = 1; vi <= m.VARIATIONS; vi++) {
+  const monde = process.env.MONDE;
   if (only && !only.includes(vi)) continue;
   const vol = m.createVol({});
   const words = Array.from({ length: N }, (_, i) => ({ t: String.fromCharCode(0xFB51 + (i * 7) % 150), wi: i }));
-  await vol.setPage({ fontUrl: '', family: 'x', words, variant: vi, seed: 3 });
+  await vol.setPage({ fontUrl: '', family: 'x', words, variant: vi, seed: 3, monde });
   const W = 1080, H = 1920; let now = 1000, cur = 0, bad = { mirror: 0, tilt: 0, side: 0, big: 0, small: 0, cut: 0 }, n = 0, prev = null, jerk = 0, worst = {};
-  const mins = { along: 9, upright: 9, facing: 9, inside: 9, width: 9, em: 9 }; let maxW = 0;
+  const mins = { along: 9, upright: 9, facing: 9, inside: 9, width: 9, em: 9, clearance: 99 }; let maxW = 0;
   while (cur < N - 0.5) {
     // récitation : avance, avec une pause de 2 s toutes les 12 s
     const tt = (now / 1000) % 12; if (tt < 10) cur += pace / 30;
@@ -31,6 +32,6 @@ for (let vi = 1; vi <= m.VARIATIONS; vi++) {
     prev = s;
   }
   const pc = (x) => (100 * x / n).toFixed(0).padStart(3);
-  rows.push(`${String(vi).padStart(2)} miroir${pc(bad.mirror)}% penché${pc(bad.tilt)}% profil${pc(bad.side)}% gros${pc(bad.big)}% petit${pc(bad.small)}% coupé${pc(bad.cut)}% | min along ${mins.along.toFixed(2)}@${(worst.along||0).toFixed(0)} up ${mins.upright.toFixed(2)} face ${mins.facing.toFixed(2)} em ${mins.em.toFixed(2)} w ${mins.width.toFixed(2)}..${maxW.toFixed(2)} saut ${jerk.toFixed(2)}`);
+  rows.push(`${String(vi).padStart(2)} miroir${pc(bad.mirror)}% penché${pc(bad.tilt)}% profil${pc(bad.side)}% gros${pc(bad.big)}% petit${pc(bad.small)}% coupé${pc(bad.cut)}% | min along ${mins.along.toFixed(2)}@${(worst.along||0).toFixed(0)} up ${mins.upright.toFixed(2)} face ${mins.facing.toFixed(2)} em ${mins.em.toFixed(2)} w ${mins.width.toFixed(2)}..${maxW.toFixed(2)} saut ${jerk.toFixed(2)} sol ${mins.clearance.toFixed(1)}`);
 }
 console.log(rows.join('\n'));

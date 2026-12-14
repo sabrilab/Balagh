@@ -11,6 +11,9 @@
    optique) dans le contexte 2D de la vidéo ; l'application ajoute ensuite
    ses textes (traduction, référence, signature). */
 import { createVerseGL } from './vol-gl.mjs';
+import { MONDES, ORDRE, terrain } from './vol-monde.mjs';
+
+export { MONDES, ORDRE };
 
 const PHI = (1 + Math.sqrt(5)) / 2, GA = Math.PI * (3 - Math.sqrt(5)), TAU = Math.PI * 2;
 const B_LOG = Math.log(PHI) / (Math.PI / 2);   // spirale d'or : ×φ par quart de tour
@@ -58,7 +61,15 @@ const VARS = [
   { up: 'flat', tilt: 0.35, F: (t) => { const th = t * 3.4 * Math.PI + 0.3; const r = Math.exp(B_LOG * th * 0.7); return [r * Math.cos(th), 0, r * Math.sin(th)]; }, o: [-1.8, -0.6, 6.2], ahead: 1.6, orbit: [0.9, 0.08] },
   { up: 'twist', F: (t) => { const a = t * Math.PI * 0.9; return [Math.cos(a) * 1.0, Math.sin(t * TAU * PHI) * 0.08, -Math.sin(a) * 1.0]; }, o: [-3.2, 1.1, 3.2], ahead: 2.6, worldUp: 1 },
   { up: 'Y', F: (t) => { const th = t * 4.2 * Math.PI; const r = Math.pow(PHI, th / Math.PI) * 0.6; return [r * Math.cos(th), th * 0.5, r * Math.sin(th)]; }, o: [-2.6, 1.4, 4], ahead: 2.4, breatheCam: 1, orbit: [0.5, 0.11] },
+  /* 21 à 25 : trajectoires « couloir », faites pour les paysages. Elles avancent
+     vers -z à altitude constante ; le relief, la rivière et la mer suivent le fil. */
+  { up: 'Y', couloir: 1, F: (t) => [Math.sin(t * TAU * 1.25) * 0.07, 0, -t], o: [-3, 1.0, 3.4], ahead: 2.6 },
+  { up: 'Y', couloir: 1, F: (t) => [Math.sin(t * TAU) * 0.04, 0, -t], o: [-0.4, 0.5, 6.6], ahead: 1.3 },
+  { up: 'bank', bank: 2.2, couloir: 1, F: (t) => [Math.sin(t * 3 * Math.PI) * 0.09, 0, -t], o: [-3.2, 1.2, 3.1], ahead: 2.8 },
+  { up: 'Y', couloir: 1, F: (t) => [Math.sin(t * TAU * 0.75 + 0.6) * 0.08, 0, -t], o: [-2.6, 2.5, 4.4], ahead: 2.4, worldUp: 0.6 },
+  { up: 'Y', couloir: 1, F: (t) => [Math.sin(t * TAU * 1.5) * 0.05 + Math.sin(t * TAU * 0.5) * 0.05, 0, -t], o: [-3.4, -0.25, 3.0], ahead: 2.6, worldUp: 0.5 },
 ];
+export const COULOIRS = [21, 22, 23, 24, 25];
 
 // Quarts de cercle aux rayons de Fibonacci (1, 1, 2, 3, 5, 8, 13), à plat.
 function fibArcs(t) {
@@ -125,7 +136,7 @@ function sunSprite(S) {
   return c;
 }
 
-export const VARIATIONS = 20;
+export const VARIATIONS = VARS.length;
 
 /** Dessin de la trajectoire n° i (1 à 20), pour la bibliothèque : points [x, y] entre 0 et 1. */
 export function pathPreview(i, n = 90) {
@@ -220,8 +231,11 @@ export function createVol(tex) {
    * suivi de la voix }], dans l'ordre de lecture. family : nom de la police
    * déjà chargée dans la page (rendu à plat, et mesure). variant : 1 à 20.
    */
-  async function setPage({ fontUrl, family, words, variant, seed }) {
-    const vi = ((variant - 1) % VARIATIONS + VARIATIONS) % VARIATIONS;
+  async function setPage({ fontUrl, family, words, variant, seed, monde }) {
+    let vi = ((variant - 1) % VARIATIONS + VARIATIONS) % VARIATIONS;
+    const paysage = monde && monde !== 'univers' && MONDES[monde] ? monde : null;
+    // Un paysage a un sol : seules les trajectoires « couloir » y volent.
+    if (paysage && !VARS[vi].couloir) vi = COULOIRS[(seed || 0) % COULOIRS.length] - 1;
     const v = VARS[vi];
     const mc = document.createElement('canvas').getContext('2d');
     mc.font = `100px ${family}`;
@@ -276,7 +290,9 @@ export function createVol(tex) {
     // Du rang dans le suivi de la voix au mot de la trajectoire.
     const byWi = new Map();
     W0.forEach((w, i) => { if (!byWi.has(w.wi)) byWi.set(w.wi, i); });
-    const next = { zoom: 1, v, vi, path, words: W0, TOTAL, dust, sky, bodies, sunDir, byWi, cam: null, off: [0, 0], sm: null, lv: 0, last: 0, ready: !GL };
+    const land = paysage ? { key: paysage, M: MONDES[paysage], T: terrain(paysage, path.pts) } : null;
+    if (GL) { GL.setLook(land && land.M.mots, land && land.M.lum); if (land) GL.monde.set(paysage, path.pts, seed || 0); }
+    const next = { land, zoom: 1, v, vi, path, words: W0, TOTAL, dust, sky, bodies, sunDir, byWi, cam: null, off: [0, 0], sm: null, lv: 0, last: 0, ready: !GL };
     S = next;
     if (GL) {
       // Une page à la fois : si on change de page pendant un chargement, les
@@ -359,6 +375,14 @@ export function createVol(tex) {
     if (!S.cam) S.cam = { C, L: Lk, Up };
     const kc = 1 - Math.exp(-dt * (2.4 + speed * 2));
     S.cam.C = lerp3(S.cam.C, C, kc); S.cam.L = lerp3(S.cam.L, Lk, Math.min(1, kc * 1.3)); S.cam.Up = norm(lerp3(S.cam.Up, Up, kc));
+    const land = S.land;
+    let clearance = 99;
+    if (land) {
+      // La caméra ne descend jamais à moins de 1,2 du sol ou de l'eau.
+      const gy = land.T.ground(S.cam.C[0], S.cam.C[2]);
+      if (S.cam.C[1] < gy + 1.2) S.cam.C = [S.cam.C[0], gy + 1.2, S.cam.C[2]];
+      clearance = C[1] - gy;
+    }
     const fwd = norm(sub(S.cam.L, S.cam.C));
     const right = norm(cross(fwd, S.cam.Up));
     const up = cross(right, fwd);
@@ -416,7 +440,7 @@ export function createVol(tex) {
         upright: (c[1] - d[1]) / (Math.hypot(d[0] - c[0], d[1] - c[1]) || 1),   // 1 = bien droit
         facing: dot(F2.B, norm(sub(Cc, F2.P))),                  // 1 = de face
         inside: Math.min(a[0] + ox - SX, SX + SW - (a[0] + ox), b[0] + ox - SX, SX + SW - (b[0] + ox)) / SW,
-        depth: c[2], em: wpx / SW / w.w,
+        depth: c[2], em: wpx / SW / w.w, clearance,
       };
     }
 
@@ -428,11 +452,20 @@ export function createVol(tex) {
       S.bgH = H * 1e5 + W;
     }
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+    const fovY = 2 * Math.atan(H / 2 / f) * 180 / Math.PI;
+    const u = SH / 960;
+    if (land) {
+      if (GL) g.drawImage(GL.monde.render({ W, H, cam: S.cam, fovY, t, shift: [ox, oy] }), 0, 0);
+      else {
+        const c = land.M.ciel, rgb = (q) => `rgb(${q.map((x) => Math.round(x * 255)).join(',')})`;
+        const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, rgb(c.zen)); gr.addColorStop(0.6, rgb(c.hor)); gr.addColorStop(1, rgb(c.bas));
+        g.fillStyle = gr; g.fillRect(0, 0, W, H);
+      }
+    } else {
     g.fillStyle = S.bg; g.fillRect(0, 0, W, H);
 
     // Le ciel, à l'infini : il tourne avec la caméra, sans se rapprocher.
     g.globalCompositeOperation = 'lighter';
-    const u = SH / 960;
     for (const s2 of S.sky) {
       const z = dot(s2.d, fwd);
       if (z < 0.05) continue;
@@ -444,7 +477,6 @@ export function createVol(tex) {
       g.drawImage(s2.b > 0.55 ? SPIKE[s2.spr] : SPR[s2.spr], x - size / 2, y - size / 2, size, size);
     }
     // Terre, Lune, Soleil : à l'infini, visibles seulement quand la caméra se tourne vers eux.
-    const fovY = 2 * Math.atan(H / 2 / f) * 180 / Math.PI;
     const glBodies = [];
     for (const b of S.bodies) {
       const z = dot(b.d, fwd);
@@ -460,6 +492,7 @@ export function createVol(tex) {
       g.globalAlpha = 1;
       g.drawImage(GL.renderBodies({ W, H, cam: S.cam, fovY, sun: S.sunDir, t, list: glBodies }), ox * 0.1, oy * 0.1);
     }
+    }
 
     // Poussière proche, chaude, très retenue : seulement autour de la voix.
     g.globalCompositeOperation = 'lighter';
@@ -472,8 +505,8 @@ export function createVol(tex) {
       if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
       const size = Math.min(16 * u, Math.max(3 * u, f * 0.05 / p[2])) * (0.8 + d.b);
       const tw = 0.85 + 0.15 * Math.sin(t * d.fq + d.ph);
-      g.globalAlpha = (0.12 + d.b * 0.45) * Math.min(1, 7 / p[2]) * tw * (0.8 + S.lv * 0.35);
-      g.drawImage(d.spr ? GOLD_SPR : SPR[2], x - size / 2, y - size / 2, size, size);
+      g.globalAlpha = (0.12 + d.b * 0.45) * Math.min(1, 7 / p[2]) * tw * (0.8 + S.lv * 0.35) * (land && land.M.flocons ? 1.8 : 1);
+      g.drawImage(land ? SPR[2] : d.spr ? GOLD_SPR : SPR[2], x - size / 2, y - size / 2, size, size);
     }
     g.globalCompositeOperation = 'source-over';
 
@@ -485,15 +518,16 @@ export function createVol(tex) {
         const p = proj(add(breathe(at(path, s2), s2), mul(frame(v, path, s2).U, -0.62)));
         pts.push([p[0] + ox, p[1] + oy, p[2], s2]);
       }
-      g.globalCompositeOperation = 'lighter'; g.lineCap = 'butt'; g.lineJoin = 'round';
-      for (const [wk, ak] of [[0.11, 0.035], [0.035, 0.1], [0.009, 0.55]]) {
+      g.globalCompositeOperation = land ? 'source-over' : 'lighter'; g.lineCap = 'butt'; g.lineJoin = 'round';
+      const filA = land ? land.M.fil[0] : '#BFD3FF', filB = land ? land.M.fil[1] : '#F2C77A';
+      for (const [wk, ak] of land ? [[0.03, 0.16], [0.011, 0.8]] : [[0.11, 0.035], [0.035, 0.1], [0.009, 0.55]]) {
         for (let i = 1; i < pts.length; i++) {
           const p = pts[i], q = pts[i - 1];
           if (p[2] < 0.25 || q[2] < 0.25) continue;
           const ahead = p[3] > sc;
           const fadeEnds = ahead ? Math.pow(1 - (p[3] - sc) / 24, 1.6) : Math.pow(1 - (sc - p[3]) / 16, 1.2);
           g.globalAlpha = ak * fadeEnds * (0.75 + S.lv * 0.5);
-          g.strokeStyle = ahead ? '#BFD3FF' : '#F2C77A';
+          g.strokeStyle = ahead ? filA : filB;
           g.lineWidth = Math.max(0.5, f * wk / p[2]);
           g.beginPath(); g.moveTo(q[0], q[1]); g.lineTo(p[0], p[1]); g.stroke();
         }
@@ -542,10 +576,16 @@ export function createVol(tex) {
         const alpha = it.edge * (it.d >= 1 ? Math.max(0.45, 1 - Math.max(0, sc - w.c - 5) / 18) : it.d > 0 ? 1 : Math.min(1, it.reveal * 1.1));
         ws[it.i] = { O: it.O, T: F2.T, U: F2.U, B: F2.B, reveal: it.reveal, d: it.d, alpha, visible: true };
       }
-      const Lg = norm(add(add(mul(up, 0.75), mul(right, -0.45)), mul(fwd, -0.55)));
       const focus = add(at(path, sRead), mul(fr.B, 0.9));
       g.globalAlpha = 1;
-      g.drawImage(GL.render({ W, H, cam: S.cam, fovY, light: Lg, lv: S.lv, t, focus, words: ws }), ox, oy);
+      if (land) {
+        // Lumière de face pour lire, contre-jour du soleil du paysage, et même décalage d'optique : les lettres ne glissent pas sur le décor.
+        const sun = land.M.ciel.sun, Lg = norm(add(add(mul(up, 0.7), mul(right, -0.5)), mul(fwd, -0.6)));
+        g.drawImage(GL.render({ W, H, cam: S.cam, fovY, light: Lg, rim: [sun[0], sun[1] + 0.25, sun[2]], lv: S.lv * 0.5, t, focus, words: ws, shift: [ox, oy] }), 0, 0);
+      } else {
+        const Lg = norm(add(add(mul(up, 0.75), mul(right, -0.45)), mul(fwd, -0.55)));
+        g.drawImage(GL.render({ W, H, cam: S.cam, fovY, light: Lg, lv: S.lv, t, focus, words: ws }), ox, oy);
+      }
     } else {
       // Sans WebGL : les mots à plat, en perspective, ivoire puis or.
       list.sort((a, b) => b.z - a.z);
@@ -574,7 +614,7 @@ export function createVol(tex) {
       S.vig.addColorStop(0, 'rgba(0,0,0,0)'); S.vig.addColorStop(1, 'rgba(0,0,0,0.55)');
       S.vigH = H * 1e5 + W;
     }
-    g.globalAlpha = 1; g.fillStyle = S.vig; g.fillRect(0, 0, W, H);
+    g.globalAlpha = land ? 0.3 : 1; g.fillStyle = S.vig; g.fillRect(0, 0, W, H);
     if (S.cut != null) {
       const a = 1 - (now - S.cut) / 420;
       if (a > 0) { g.globalAlpha = a * a; g.fillStyle = '#02040A'; g.fillRect(0, 0, W, H); } else S.cut = null;

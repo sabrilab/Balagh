@@ -67,8 +67,16 @@
   const VOL_AUTO = [4, 2, 17, 12, 5, 1, 9, 3, 18, 6, 13, 20, 7, 16, 11];   // en alternance, d'un jour à l'autre
   let volMod = null;
   let vol = null, volLoading = null, volKey = '', volLine = store.get('volLine', true), volVar = store.get('volVar', 0);
-  if (!VOL_OK.includes(volVar)) volVar = 0;
-  const volVariant = () => volVar || VOL_AUTO[(page - 1) % VOL_AUTO.length];
+  /* Les mondes : Univers (toutes les trajectoires gardées) et les paysages,
+     qui ont un sol et ne se volent qu'avec les trajectoires « couloir ». */
+  const MONDES = [['univers', 'Univers', 'Étoiles, Terre et Lune'], ['desert', 'Désert', 'Dunes à l’heure dorée'], ['vallee', 'Rivière et montagnes', 'Une rivière entre les sommets'],
+    ['ocean', 'Océan', 'Le large, soleil bas'], ['ciel', 'Ciel', 'Au-dessus des nuages'], ['foret', 'Forêt', 'Sapins dans la brume'], ['neige', 'Neige', 'Nuit polaire, aurore']];
+  const COULOIRS = [21, 22, 23, 24, 25];
+  let volMonde = store.get('monde', 'univers');
+  if (!MONDES.some((m) => m[0] === volMonde)) volMonde = 'univers';
+  const volList = () => (volMonde === 'univers' ? VOL_OK : COULOIRS);
+  const volAuto = () => { const L = volMonde === 'univers' ? VOL_AUTO : COULOIRS; return L[(page - 1) % L.length]; };
+  const volVariant = () => (volList().includes(volVar) ? volVar : volAuto());
   function ensureVol() {
     if (vol) return Promise.resolve(vol);
     if (!volLoading) {
@@ -85,7 +93,7 @@
   /** Prépare la scène en vol de la page affichée (une fois par page et variation). */
   function prepVol() {
     if (mode2 !== 'vol' || !sheet || sheet.p !== page) return;
-    const key = `${page}:${volVariant()}`;
+    const key = `${page}:${volVariant()}:${volMonde}`;
     if (key === volKey) return;
     volKey = key;
     const idx = expectedIndex();
@@ -102,7 +110,7 @@
     }
     const p = page, vari = volVariant();
     ensureVol()
-      .then((v) => v.setPage({ fontUrl: `${MUSHAF}/fonts/p${pad3(p)}.woff2`, family: sheet.name, words, variant: vari, seed: p }))
+      .then((v) => v.setPage({ fontUrl: `${MUSHAF}/fonts/p${pad3(p)}.woff2`, family: sheet.name, words, variant: vari, seed: p, monde: volMonde }))
       .catch((e) => { volKey = ''; console.warn(e); fail('Le mode en vol n’a pas pu se charger. Vérifie la connexion.'); });
   }
 
@@ -786,9 +794,11 @@
   /* Bibliothèque de styles : le vol (automatique ou une des 20 trajectoires),
      la page du mushaf, un verset par écran. */
   const VOL_NAMES = ['Spirale d’or', 'Hélice', 'Spirale montante', 'Couloir', 'Virage', 'Vrille', 'Spirale plate', 'Lemniscate', 'Rosace', 'Lissajous',
-    'Roulis', 'Montée douce', 'Arcs de Fibonacci', 'Pétales', 'Rasant', 'Vue haute', 'Hélice qui respire', 'Spirale inclinée', 'Torsade', 'Grande spirale'];
+    'Roulis', 'Montée douce', 'Arcs de Fibonacci', 'Pétales', 'Rasant', 'Vue haute', 'Hélice qui respire', 'Spirale inclinée', 'Torsade', 'Grande spirale',
+    'Fil de l’eau', 'Travelling', 'Grand virage', 'Survol', 'Rase-mottes'];
   function renderLib() {
-    const cur = mode2 === 'vol' ? `vol:${volVar}` : mode2;
+    const cur = mode2 === 'vol' ? `vol:${volList().includes(volVar) ? volVar : 0}` : mode2;
+    const curM = mode2 === 'vol' ? `monde:${volMonde}` : '';
     // Vignette : le vrai tracé de la trajectoire, du trait fin (loin) au trait épais (près).
     const trace = (n) => {
       if (!volMod) return '';
@@ -801,12 +811,16 @@
       const e = P[P.length - 1];
       return `<svg viewBox="0 0 100 62.5" aria-hidden="true">${out}<circle cx="${e[0]}" cy="${e[1]}" r="2.6" fill="#fff"/></svg>`;
     };
-    const card = (key, name, sub, cls, n) => `<button type="button" class="card ${cls || ''}" data-style="${key}" aria-pressed="${key === cur}"><i>${n ? trace(n) : ''}</i><b>${name}</b><span>${sub}</span></button>`;
+    const card = (key, name, sub, cls, n) => `<button type="button" class="card ${cls || ''}" data-style="${key}" aria-pressed="${key === cur || key === curM}"><i>${n ? trace(n) : ''}</i><b>${name}</b><span>${sub}</span></button>`;
     $('libgrid').innerHTML = [
-      card('vol:0', 'En vol', `Automatique · n° ${VOL_AUTO[(page - 1) % VOL_AUTO.length]} aujourd’hui`, 'v', VOL_AUTO[(page - 1) % VOL_AUTO.length]),
+      '<h3>Mondes</h3>',
+      ...MONDES.map(([k, nom, sous]) => card(`monde:${k}`, nom, sous, `m m-${k}`)),
+      '<h3>Trajectoire</h3>',
+      card('vol:0', 'Automatique', `Change chaque jour · « ${VOL_NAMES[volAuto() - 1]} » aujourd’hui`, 'v', volAuto()),
+      ...volList().map((n) => card(`vol:${n}`, VOL_NAMES[n - 1], volMonde === 'univers' ? `Vol n° ${n}` : 'Au ras du paysage', `v v${(n % 5) + 1}`, n)),
+      '<h3>Sans la 3D</h3>',
       card('page', 'Page du mushaf', 'La page imprimée, mot à mot', 'p'),
       card('verset', 'Un verset par écran', 'Avec la traduction', 'p'),
-      ...VOL_OK.map((n) => card(`vol:${n}`, VOL_NAMES[n - 1], `Vol n° ${n}`, `v v${(n % 5) + 1}`, n)),
     ].join('');
   }
 
@@ -898,14 +912,15 @@
     // parfait : si le signal est nul, coupé ou terminé, le micro a été pris. Sur
     // iPad, c'est la reconnaissance vocale qui le prend ; on l'arrête alors pour
     // de bon (le vol suit le rythme de la voix à la place) et on rouvre le micro.
-    let mutedFor = 0, deadFor = 0, heardSound = false;
+    let mutedFor = 0, deadFor = 0, heardSound = false, frames = 0;
     noise = 1;
     micWatch = setInterval(() => {
       const t = mic && mic.getAudioTracks()[0];
       mutedFor = t && t.muted ? mutedFor + 1 : 0;
       const live = document.visibilityState === 'visible' && actx && actx.state === 'running';
-      deadFor = heardSound || !live ? 0 : deadFor + 1; heardSound = false;
-      const lost = !t || t.readyState === 'ended' || mutedFor >= 2 || deadFor >= 3;
+      // Un silence ne compte que s'il a vraiment été mesuré (au moins 10 mesures dans la seconde).
+      deadFor = heardSound || !live ? 0 : frames >= 10 ? deadFor + 1 : deadFor; heardSound = false; frames = 0;
+      const lost = !t || t.readyState === 'ended' || mutedFor >= 2 || deadFor >= 5;
       if (lost && sr) {
         stopTracking();
         trackOn = false; store.set('track', false); $('track').checked = false;
@@ -922,6 +937,7 @@
       an.getFloatTimeDomainData(buf);
       let s = 0; for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i];
       if (s > 0) heardSound = true;
+      frames++;
       level = level * 0.85 + Math.min(1, Math.sqrt(s / buf.length) * 4) * 0.15;
       requestAnimationFrame(meter);
     };
@@ -1262,6 +1278,12 @@
     const b = e.target.closest('[data-style]');
     if (!b) return;
     const [m, v] = b.dataset.style.split(':');
+    if (m === 'monde') {
+      // Choisir un monde garde la bibliothèque ouverte : ses trajectoires s'affichent.
+      volMonde = v; store.set('monde', v); mode2 = 'vol'; store.set('style', 'vol');
+      applyMode(); setPage(page); prepVol();
+      return;
+    }
     mode2 = m; store.set('style', mode2);
     if (m === 'vol') { volVar = Number(v) || 0; store.set('volVar', volVar); }
     applyMode(); setPage(page); prepVol();

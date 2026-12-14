@@ -110,3 +110,22 @@ de démonstration tourne en boucle.
 - Les volumes des mots se fabriquent à la demande, un par image, autour de la voix,
   et ceux qui sont loin derrière sont libérés.
 - Sans WebGL : les mots restent à plat, en perspective.
+
+### Mondes
+
+Le vol se joue dans un monde, choisi dans la bibliothèque de styles (`monde` mémorisé) :
+Univers (le décor d'origine), Désert, Rivière et montagnes, Océan, Ciel, Forêt, Neige.
+
+- `src/jour/vol-monde.mjs` : la définition de chaque monde (ciel, brume, relief, eau,
+  lumière, matière des lettres, couleur du fil) et le relief, calculé sans WebGL pour
+  que le banc d'essai vérifie la garde au sol (`MONDE=desert node tools/vol-bench.mjs`,
+  colonne `sol` : elle doit rester au-dessus de 1,2).
+- `src/jour/vol-monde-gl.mjs` : le rendu (dôme de ciel, relief le long du fil, eau,
+  sapins). Une seule fonction de ciel sert au dôme, à la brume et aux reflets de l'eau.
+- Les paysages ne se volent qu'avec les trajectoires « couloir » (n° 21 à 25), qui
+  avancent vers -z à altitude constante : le relief et la rivière suivent le fil.
+- Les lettres gardent une lumière de face indépendante du soleil du paysage, pour
+  rester lisibles à contre-jour ; le décalage de cadrage passe par l'optique
+  (`setViewOffset`) pour que lettres et décor ne glissent pas l'un sur l'autre.
+- Attention au sens des triangles du relief et aux `smoothstep` à bornes inversées
+  (résultat indéfini en GLSL) : les deux ont déjà fait disparaître le décor.
