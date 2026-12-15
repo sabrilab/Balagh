@@ -94,10 +94,11 @@
     return volLoading;
   }
   /** Prépare la scène en vol de la page affichée (une fois par page et variation). */
+  let volPrep = Promise.resolve();
   function prepVol() {
-    if (mode2 !== 'vol' || !sheet || sheet.p !== page) return;
+    if (mode2 !== 'vol' || !sheet || sheet.p !== page) return Promise.resolve();
     const key = `${page}:${volAlea}:${volMonde}`;
-    if (key === volKey) return;
+    if (key === volKey) return volPrep;
     volKey = key;
     const idx = expectedIndex();
     const words = [];
@@ -112,9 +113,11 @@
       });
     }
     const p = page;
-    ensureVol()
+    volPrep = ensureVol()
       .then((v) => v.setPage({ fontUrl: `${MUSHAF}/fonts/p${pad3(p)}.woff2`, family: sheet.name, words, variant: 0, alea: volAlea, seed: p, monde: volMonde }))
-      .catch((e) => { volKey = ''; console.warn(e); fail('Le mode en vol n’a pas pu se charger. Vérifie la connexion.'); });
+      .catch((e) => { volKey = ''; console.warn(e); fail('Le mode en vol n’a pas pu se charger. Vérifie la connexion.'); throw e; });
+    volPrep.catch(() => {});
+    return volPrep;
   }
 
   /* ------------------------------------------------------------ Corpus */
@@ -355,10 +358,10 @@
     const it = items[cur] || {};
     const hiS = it.kind === 'verse' ? it.s : -1, hiA = it.kind === 'verse' ? it.a : -1;
     const hiB = it.kind === 'basmala' ? it.s : -1;
-    const hiK = (trackOn || ecoute) && it.kind === 'verse' && heard && heard.s === it.s && heard.a === it.a ? heard.k : -1;
+    const hiK = (trackOn || ecoute || replay) && it.kind === 'verse' && heard && heard.s === it.s && heard.a === it.a ? heard.k : -1;
     const hiN = it.kind === 'verse' ? versesOf(it.s).ar[it.a - 1].split(' ').filter((w) => !PAUSE_ONLY.test(w)).length : 0;
     const { name, size, lines, special } = sheet;
-    const sweep = Boolean((sr && target) || (ecoute && ecoute.commence));
+    const sweep = Boolean((sr && target) || (ecoute && ecoute.commence) || (replay && replay.gen && replay.sweep));
     const hiNs = {};
     if (sweep) for (const e of expected) if (e.a) hiNs[e.s + ':' + e.a] = e.k + 1;
     const top = 400, bottom = 1590, X1 = W - 70, BOXW = 940;
@@ -462,9 +465,11 @@
   }
 
   /** Curseur du vol : la voix pendant l'enregistrement ; avant, une démonstration lente. */
+  /** On filme : pendant l'enregistrement, ou pendant qu'une vidéo se génère à partir de lui. */
+  const live = () => mode === 'rec' || Boolean(replay && replay.gen);
   function volCursor(now) {
     if (window.__volTest != null) return window.__volTest;
-    if (mode === 'rec') return cursor;
+    if (live()) return cursor;
     const n = expectedList.cache || (expectedList.cache = { p: -1, n: 0 });
     if (n.p !== page) { n.p = page; n.n = expectedList().length; }
     const c = ((now / 1000) * 1.3) % Math.max(8, n.n);
@@ -512,7 +517,7 @@
     // millions de pixels ; et si l'appareil peine, la finesse baisse d'un cran.
     const fitH = Math.min(innerHeight, innerWidth * H / W);
     let dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-    if (mode === 'rec') dpr = Math.max(dpr, Math.min(H / fitH, Math.sqrt(3.6e6 / (innerWidth * innerHeight))));
+    if (live()) dpr = Math.max(dpr, Math.min(H / fitH, Math.sqrt(3.6e6 / (innerWidth * innerHeight))));
     dpr *= volQuality(now);
     const SWp = Math.max(320, Math.round(innerWidth * dpr)), SHp = Math.max(320, Math.round(innerHeight * dpr));
     if (sc.width !== SWp || sc.height !== SHp) { sc.width = SWp; sc.height = SHp; }
@@ -520,7 +525,7 @@
     if (SWp / SHp > W / H) { ch = SHp; cw = Math.round(SHp * W / H); } else { cw = SWp; ch = Math.round(SWp * H / W); }
     const safe = { x: Math.round((SWp - cw) / 2), y: Math.round((SHp - ch) / 2), w: cw, h: ch };
     const sg = sc.getContext('2d');
-    vol.draw(sg, SWp, SHp, { cursor: volCursor(now), level, now, line: volLine, family: sheet.name, safe, recording: mode === 'rec' });
+    vol.draw(sg, SWp, SHp, { cursor: volCursor(now), level, now, line: volLine, family: sheet.name, safe, recording: live() });
     g.drawImage(sc, safe.x, safe.y, safe.w, safe.h, 0, 0, W, H);
     if (!it) return;
     g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -601,7 +606,8 @@
     meterUI(now);
     if (window.__suiviTest) window.__suiviTest.push([now, cursor, ecoute ? (ecoute.voix ? 1 : 0) : -1, ecoute ? ecoute.cadence : 0, mode]);
     if (ambG && now - ambAt > 160) { ambAt = now; ambG.drawImage(cv, 0, 0, amb.width, amb.height); }
-    if (replay) replayFrame(now);
+    if (replay && replay.gen) genFrame(now);
+    else if (replay) replayFrame(now);
     else {
       stepCursor(now); draw(now);
       // Chronologie de l'enregistrement : rejouée ensuite pour la version relief.
@@ -890,7 +896,7 @@
     audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
   });
   let mic = null, actx = null, rec = null, chunks = [], wake = null, t0 = 0, clockTimer = 0, lastBlob = null, lastUrl = null;
-  let timeline = [], recStart = 0, recMode = 'page', replay = null, rCtx = null, rBlob = null, rUrl = null, version = 'page';
+  let timeline = [], recStart = 0, recMode = 'page', replay = null, rCtx = null;
 
   const pickMime = () => {
     if (typeof MediaRecorder === 'undefined') return null;
@@ -1009,9 +1015,6 @@
 
   async function stopRec() {
     if (!rec) return;
-    // Le contexte audio de la version relief naît dans le geste « Terminer » :
-    // iPad n'autorise le son qu'à partir d'un toucher.
-    rCtx = newCtx();
     clearInterval(clockTimer);
     stopTracking();
     if (ecoute && ecoute.appris >= 3) store.set('cadence', Math.round(ecoute.cadence * 100) / 100);
@@ -1032,20 +1035,14 @@
     $('cap').value = caption();
     status('');
     $('send').disabled = false;
-    rBlob = null; rUrl && URL.revokeObjectURL(rUrl); rUrl = null;
     show('done');
-    pickVersion('page');
-    // La vidéo en vol est déjà en 3D : pas de version relief à fabriquer.
-    $('vers').hidden = recMode === 'vol';
-    // La version relief se fabrique tout de suite, pendant qu'on relit la page.
-    if (recMode === 'page' && timeline.length > 10) makeRelief();
-    else $('rmsg').textContent = 'La version relief n’existe que pour l’affichage Page.';
+    atelierOpen();
   }
 
-  const selBlob = () => (version === 'relief' && rBlob ? rBlob : lastBlob);
-  const selUrl = () => (version === 'relief' && rUrl ? rUrl : lastUrl);
+  const selBlob = () => (curGen() || { blob: lastBlob }).blob;
+  const selUrl = () => (curGen() || { url: lastUrl }).url;
   const ext = () => (selBlob().type.includes('webm') ? 'webm' : 'mp4');
-  const fileName = () => `page-${String(page).padStart(3, '0')}${version === 'relief' && rBlob ? '-relief' : ''}-${new Date().toISOString().slice(0, 10)}.${ext()}`;
+  const fileName = () => `page-${String(page).padStart(3, '0')}${gKey() === origKey ? '' : '-' + gKey().replace('monde:', '').replace('|nat', '').replace('|', '-')}-${new Date().toISOString().slice(0, 10)}.${ext()}`;
 
   function status(msg, kind) { const s = $('status'); s.textContent = msg; s.className = 'status' + (kind ? ' ' + kind : ''); }
 
@@ -1156,67 +1153,209 @@
     try { replay.src.stop(); } catch (e) { /* déjà arrêté */ }
   }
 
-  async function makeRelief() {
-    const ctx = rCtx;
-    $('rgo').hidden = true; $('rbar').style.width = '0';
-    $('rmsg').textContent = 'Préparation des mots en relief…';
-    pickVersion('relief');
-    let audio;
-    try {
-      const [R] = await Promise.all([ensureRelief(), document.fonts.load('40px QPC_SURAHS', '001')]);
-      await R.setPage(reliefLayout(), Date.now());
-      audio = await ctx.decodeAudioData(await lastBlob.arrayBuffer());
-    } catch (e) {
-      console.error('relief', e);
-      $('rmsg').textContent = 'La version relief ne peut pas se fabriquer sur cet appareil.';
-      return;
-    }
-    if (mode !== 'done') return;
-    const src = ctx.createBufferSource(); src.buffer = audio;
-    const an = ctx.createAnalyser(); an.fftSize = 1024;
-    const dest = ctx.createMediaStreamDestination();
-    src.connect(an); src.connect(dest);
-    const gl = $('gl');
-    gl.hidden = false; cv.hidden = true;
-    const mime = pickMime();
-    const opts = { videoBitsPerSecond: 8_000_000, audioBitsPerSecond: 160_000 };
-    if (mime) opts.mimeType = mime;
-    const r = new MediaRecorder(new MediaStream([...gl.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]), opts);
-    const ch = [];
-    r.ondataavailable = (e) => { if (e.data && e.data.size) ch.push(e.data); };
-    if (ctx.state !== 'running') await ctx.resume().catch(() => {});
-    if (ctx.state !== 'running') {
-      gl.hidden = true; cv.hidden = false;
-      $('rgo').hidden = false;
-      $('rmsg').textContent = 'Touche le bouton pour fabriquer la version relief (environ la durée de ta récitation).';
-      return;
-    }
-    replay = { ctx, src, an, buf: new Uint8Array(1024), i: 0, dur: audio.duration, startAt: ctx.currentTime + 0.15, shown: 0, aborted: false };
-    r.start(1000);
-    src.start(replay.startAt);
-    await new Promise((res) => { src.onended = res; });
-    const R = replay; replay = null;
-    const stopped = new Promise((res) => { r.onstop = res; });
-    r.stop(); await stopped;
-    ctx.close().catch(() => {});
-    gl.hidden = true; cv.hidden = false;
-    if (R.aborted) return;
-    rBlob = new Blob(ch, { type: (r.mimeType || 'video/mp4').split(';')[0] });
-    rUrl = URL.createObjectURL(rBlob);
-    $('rbar').style.width = '100%';
-    $('rmsg').textContent = 'Version relief prête.';
-    pickVersion('relief');
+  /* ------------------------------------------------------------ Atelier */
+  /* Après l'enregistrement, la récitation (le son et sa chronologie) est la
+     base fixe. Le visuel et le traitement de la voix se choisissent ensuite :
+     chaque combinaison se génère en rejouant la récitation, et reste gardée
+     pour comparer. */
+
+  const VOIX = [['nat', 'Naturelle'], ['clarte', 'Clarté'], ['chaleur', 'Chaleur'], ['studio', 'Studio'], ['mosquee', 'Mosquée']];
+  const REGL = {
+    clarte: { hp: 95, eq: [['peaking', 3200, 4, 0.9], ['highshelf', 8000, 2]], wet: 0 },
+    chaleur: { hp: 70, eq: [['lowshelf', 220, 4], ['peaking', 2800, 1.5, 1], ['highshelf', 7500, -2]], wet: 0 },
+    studio: { hp: 85, eq: [['peaking', 260, -2, 1], ['peaking', 3500, 3, 0.9]], wet: 0.13, rt: 1.1 },
+    mosquee: { hp: 90, eq: [['peaking', 3000, 2, 0.9]], wet: 0.34, rt: 3.4 },
+  };
+  let gStyle = 'page', gVoix = 'nat', origKey = 'page|nat', gens = new Map(), audioBuf = null, audioPeak = 0.3, preview = null, busy = false;
+  const gKey = () => `${gStyle}|${gVoix}`;
+  const curGen = () => (gKey() === origKey ? { blob: lastBlob, url: lastUrl } : gens.get(gKey()));
+  const styleName = (k) => (k === 'page' ? 'Page du mushaf' : k === 'verset' ? 'Un verset par écran' : (MONDES.find((m) => `monde:${m[0]}` === k) || [0, k])[1]);
+
+  function atelierOpen() {
+    for (const v of gens.values()) URL.revokeObjectURL(v.url);
+    gens = new Map(); audioBuf = null;
+    const orig = recMode === 'vol' ? `monde:${volMonde}` : mode2;
+    origKey = `${orig}|nat`; gStyle = orig; gVoix = 'nat';
+    $('rbox').hidden = true;
+    showSel();
   }
 
-  function pickVersion(v) {
-    version = v;
-    for (const b of document.querySelectorAll('[data-ver]')) b.setAttribute('aria-pressed', String(b.dataset.ver === v));
-    const ready = v === 'page' || rBlob;
-    $('rbox').hidden = v === 'page' || Boolean(rBlob);
-    $('vid').hidden = !ready;
-    const url = v === 'relief' ? rUrl : lastUrl;
-    if (ready && $('vid').getAttribute('src') !== url) $('vid').src = url;
-    $('share').disabled = $('send').disabled = !ready;
+  function showSel() {
+    const styles = ['page', ...MONDES.map((m) => `monde:${m[0]}`)];
+    const o = origKey.split('|')[0];
+    if (!styles.includes(o)) styles.unshift(o);
+    const has = (k) => k === origKey || gens.has(k);
+    $('gstyle').innerHTML = styles.map((k) => `<button type="button" class="chip${has(`${k}|${gVoix}`) ? ' has' : ''}" data-k="${k}" aria-pressed="${k === gStyle}">${styleName(k)}</button>`).join('');
+    $('gvoix').innerHTML = VOIX.map(([k, n]) => `<button type="button" class="chip${has(`${gStyle}|${k}`) ? ' has' : ''}" data-k="${k}" aria-pressed="${k === gVoix}">${n}</button>`).join('');
+    const v = curGen();
+    $('vid').hidden = !v || busy;
+    if (v && !busy && $('vid').getAttribute('src') !== v.url) $('vid').src = v.url;
+    $('ggo').hidden = Boolean(v) || busy;
+    $('gecoute').disabled = busy;
+    $('share').disabled = $('send').disabled = !v || busy;
+    const dur = timeline.length ? Math.round(timeline[timeline.length - 1][0]) : 0;
+    $('gnote').textContent = busy ? '' : v
+      ? (gKey() === origKey ? 'Vidéo d’origine. Choisis un autre style ou une autre voix pour en générer une nouvelle : ta récitation ne change pas.' : 'Vidéo générée et gardée. Le point vert marque les versions déjà prêtes.')
+      : `« ${styleName(gStyle)} » avec la voix « ${VOIX.find((x) => x[0] === gVoix)[1]} » n’est pas encore générée. Cela prend la durée de ta récitation${dur ? `, environ ${dur < 90 ? dur + ' s' : Math.round(dur / 60) + ' min'}` : ''}.`;
+  }
+
+  async function getAudio(ctx) {
+    if (!audioBuf) {
+      audioBuf = await ctx.decodeAudioData(await lastBlob.arrayBuffer());
+      const d = audioBuf.getChannelData(0); let p = 0;
+      for (let i = 0; i < d.length; i += 4) { const a = Math.abs(d[i]); if (a > p) p = a; }
+      audioPeak = Math.max(0.02, p);
+    }
+    return audioBuf;
+  }
+
+  /** Réponse d'une salle, fabriquée : un bruit qui s'éteint, adouci dans l'aigu. */
+  function impulse(ctx, dur) {
+    const n = Math.floor(ctx.sampleRate * dur), b = ctx.createBuffer(2, n, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const d = b.getChannelData(c); let lp = 0;
+      for (let i = 0; i < n; i++) { const x = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.6); lp += (x - lp) * 0.32; d[i] = lp; }
+    }
+    return b;
+  }
+
+  /** Branche le filtre de voix choisi après `src` ; renvoie le dernier nœud. */
+  function voiceChain(ctx, k, src) {
+    const P = REGL[k];
+    if (!P) return src;
+    let n = src;
+    const link = (m) => { n.connect(m); n = m; };
+    const bq = (type, f, gain, q) => { const m = ctx.createBiquadFilter(); m.type = type; m.frequency.value = f; if (gain != null) m.gain.value = gain; if (q) m.Q.value = q; return m; };
+    const pre = ctx.createGain(); pre.gain.value = Math.min(5, 0.5 / audioPeak); link(pre);   // même niveau quel que soit le micro
+    link(bq('highpass', P.hp));
+    for (const e of P.eq) link(bq(...e));
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -20; comp.knee.value = 12; comp.ratio.value = 3; comp.attack.value = 0.008; comp.release.value = 0.22;
+    link(comp);
+    const out = ctx.createGain(); out.gain.value = 1.25;
+    n.connect(out);
+    if (P.wet) {
+      const rv = ctx.createConvolver(); rv.buffer = impulse(ctx, P.rt);
+      const w = ctx.createGain(); w.gain.value = P.wet;
+      n.connect(rv); rv.connect(w); w.connect(out);
+    }
+    const lim = ctx.createDynamicsCompressor();
+    lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.1;
+    out.connect(lim);
+    return lim;
+  }
+
+  function stopPreview() {
+    const p = preview; preview = null;
+    if (p) { try { p.src.stop(); } catch (e) { /* déjà arrêté */ } p.ctx.close().catch(() => {}); }
+    $('gecoute').textContent = 'Écouter la voix';
+  }
+  /** Douze secondes de la récitation avec le filtre choisi, à partir des premiers mots. */
+  async function startPreview() {
+    stopPreview();
+    const ctx = newCtx();
+    const me = preview = { ctx, src: null };
+    $('gecoute').textContent = 'Arrêter l’écoute';
+    $('vid').pause();
+    try {
+      const buf = await getAudio(ctx);
+      if (preview !== me) return;
+      const d = buf.getChannelData(0); let i0 = 0;
+      while (i0 < d.length && Math.abs(d[i0]) < audioPeak * 0.25) i0 += 64;
+      const src = ctx.createBufferSource(); src.buffer = buf; me.src = src;
+      voiceChain(ctx, gVoix, src).connect(ctx.destination);
+      src.onended = () => { if (preview === me) stopPreview(); };
+      src.start(0, Math.max(0, i0 / buf.sampleRate - 0.3), 12);
+    } catch (e) { console.warn(e); if (preview === me) stopPreview(); status('La voix ne peut pas être lue sur cet appareil.', 'ko'); }
+  }
+
+  function genFrame(now) {
+    const R = replay;
+    const t = Math.max(0, R.ctx.currentTime - R.startAt);
+    while (R.i + 1 < timeline.length && timeline[R.i + 1][0] <= t) R.i++;
+    const row = timeline[R.i];
+    if (row[1] !== cur) go(row[1]);
+    cursor = row[2]; R.sweep = row[3];
+    if (R.segs) {
+      // Récitation enregistrée sans suivi de la voix : on avance d'un toucher au suivant.
+      const sg = R.segs.find((x) => t < x.t1) || R.segs[R.segs.length - 1];
+      cursor = sg.j0 + (sg.j1 - sg.j0) * clamp01((t - sg.t0) / Math.max(0.2, sg.t1 - sg.t0));
+    }
+    const e = row[3] || R.segs ? expected[Math.min(expected.length - 1, Math.floor(cursor))] : null;
+    heard = e ? { s: e.s, a: e.a, k: e.k } : null;
+    R.an.getByteTimeDomainData(R.buf);
+    let q = 0; for (let i = 0; i < R.buf.length; i++) { const v = (R.buf[i] - 128) / 128; q += v * v; }
+    level = level * 0.85 + Math.min(1, Math.sqrt(q / R.buf.length) * 4) * 0.15;
+    draw(now);
+    const p = clamp01(t / R.dur);
+    if (now - R.shown > 400) { R.shown = now; $('rbar').style.width = `${(p * 100).toFixed(1)}%`; $('rmsg').textContent = `${R.label} : ${Math.round(p * 100)} %. Garde l’écran allumé.`; }
+  }
+
+  /** Génère la vidéo du style et de la voix choisis, en rejouant la récitation. */
+  async function generate() {
+    if (busy || !lastBlob || timeline.length < 5) return;
+    const ctx = newCtx();          // dans le geste : iPad n'autorise le son qu'à partir d'un toucher
+    stopPreview(); $('vid').pause();
+    const key = gKey(), style = gStyle, voix = gVoix;
+    const keep = { mode2, volMonde, cur };
+    busy = true; showSel();
+    $('s-done').classList.add('gen');   // la fiche se replie : on regarde la vidéo se faire
+    $('rbox').hidden = false; $('rbar').style.width = '0'; $('rmsg').textContent = 'Préparation…';
+    let lock = null, blob = null, aborted = false;
+    try {
+      const buf = await getAudio(ctx);
+      if (style.startsWith('monde:')) { volMonde = style.slice(6); mode2 = 'vol'; } else mode2 = style;
+      applyMode();
+      if (mode2 === 'vol') { await prepVol(); if (!vol || !vol.ready) throw new Error('vol'); vol.reset(); }
+      if (mode !== 'done') throw new Error('abandon');
+      const src = ctx.createBufferSource(); src.buffer = buf;
+      const an = ctx.createAnalyser(); an.fftSize = 1024;
+      const dest = ctx.createMediaStreamDestination();
+      const out = voiceChain(ctx, voix, src);
+      out.connect(dest); out.connect(ctx.destination); src.connect(an);
+      const mime = pickMime();
+      const opts = { videoBitsPerSecond: 6_000_000, audioBitsPerSecond: 160_000 };
+      if (mime) opts.mimeType = mime;
+      const r = new MediaRecorder(new MediaStream([...cv.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]), opts);
+      const ch = [];
+      r.ondataavailable = (e) => { if (e.data && e.data.size) ch.push(e.data); };
+      if (ctx.state !== 'running') await ctx.resume().catch(() => {});
+      if (ctx.state !== 'running') throw new Error('son');
+      try { lock = await navigator.wakeLock.request('screen'); } catch (e) { lock = null; }
+      cur = 0; prevIdx = 0; cursor = 0; heard = null;
+      replay = { gen: true, ctx, src, an, buf: new Uint8Array(1024), i: 0, dur: buf.duration, startAt: ctx.currentTime + 0.3, shown: 0, aborted: false, sweep: 0, label: `« ${styleName(style)} » se génère` };
+      if (mode2 === 'vol' && !timeline.some((x) => x[3])) {
+        const first = (c) => { const it = items[c]; if (!it || it.kind === 'cover') return 0; const j = expected.findIndex((x) => (it.kind === 'basmala' ? x.a === 0 && x.s === it.s : x.s === it.s && x.a === it.a)); return j < 0 ? 0 : j; };
+        const segs = []; let c0 = timeline[0][1], t0s = 0;
+        for (const x of timeline) if (x[1] !== c0) { segs.push({ t0: t0s, t1: x[0], j0: first(c0), j1: first(x[1]) }); c0 = x[1]; t0s = x[0]; }
+        segs.push({ t0: t0s, t1: buf.duration, j0: first(c0), j1: c0 + 1 < items.length ? first(c0 + 1) : expected.length });
+        replay.segs = segs;
+      }
+      // Quelques images d'avance, pour que la vidéo s'ouvre sur la scène et non sur un fondu.
+      replay.startAt = ctx.currentTime + 3600;
+      await new Promise((res) => setTimeout(res, 700));
+      replay.startAt = ctx.currentTime + 0.12;
+      r.start(1000);
+      src.start(replay.startAt);
+      await new Promise((res) => { src.onended = res; });
+      await new Promise((res) => setTimeout(res, voix === 'mosquee' ? 1500 : 300));   // la fin de la réverbération
+      const R = replay; replay = null; aborted = R.aborted;
+      const stopped = new Promise((res) => { r.onstop = res; });
+      r.stop(); await stopped;
+      if (!aborted) blob = new Blob(ch, { type: (r.mimeType || 'video/mp4').split(';')[0] });
+    } catch (e) {
+      console.warn('génération', e);
+      replay = null;
+      status(e && e.message === 'son' ? 'Le son n’a pas pu démarrer : touche « Générer » à nouveau.' : 'Cette vidéo n’a pas pu être générée sur cet appareil.', 'ko');
+    }
+    ctx.close().catch(() => {});
+    if (lock) lock.release().catch(() => {});
+    // On revient à l'affichage de lecture choisi avant.
+    mode2 = keep.mode2; volMonde = keep.volMonde; volKey = '';
+    applyMode(); if (mode2 === 'vol') prepVol();
+    busy = false; $('rbox').hidden = true; $('s-done').classList.remove('gen');
+    if (blob) { gens.set(key, { blob, url: URL.createObjectURL(blob) }); status(''); }
+    if (mode === 'done') showSel();
   }
 
   /* -------------------------------------------------------------- Envoi */
@@ -1299,9 +1438,12 @@
   $('next').addEventListener('click', () => { volAlea = tirage(); setPage(page + 1); });
   $('send').addEventListener('click', send);
   $('share').addEventListener('click', share);
-  $('redo').addEventListener('click', () => { stopReplay(); volAlea = tirage(); setPage(page); show('ready'); });
-  for (const b of document.querySelectorAll('[data-ver]')) b.addEventListener('click', () => pickVersion(b.dataset.ver));
-  $('rgo').addEventListener('click', () => { rCtx = newCtx(); makeRelief(); });
+  $('redo').addEventListener('click', () => { stopReplay(); stopPreview(); volAlea = tirage(); setPage(page); show('ready'); });
+  $('ggo').addEventListener('click', generate);
+  $('gstop').addEventListener('click', stopReplay);
+  $('gecoute').addEventListener('click', () => (preview ? stopPreview() : startPreview()));
+  $('gstyle').addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (b && !busy) { gStyle = b.dataset.k; showSel(); } });
+  $('gvoix').addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (b && !busy) { gVoix = b.dataset.k; showSel(); if (preview) startPreview(); } });
   $('opts').addEventListener('click', openDlg);
   $('track').checked = trackOn;
   $('track').addEventListener('change', () => { trackOn = $('track').checked; store.set('reco', trackOn); });

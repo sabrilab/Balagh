@@ -59,15 +59,20 @@
 
   <!-- Après -->
   <aside class="sheet glass" id="s-done" hidden>
-    <div class="seg two" id="vers" role="group" aria-label="Version">
-      <button type="button" data-ver="page" aria-pressed="true">Page</button>
-      <button type="button" data-ver="relief" aria-pressed="false">Relief 3D</button>
-    </div>
     <video id="vid" playsinline controls></video>
     <div class="relief" id="rbox" hidden>
-      <p id="rmsg">La version en relief se fabrique : elle rejoue ta récitation, en temps réel.</p>
+      <p id="rmsg"></p>
       <div class="bar"><i id="rbar"></i></div>
-      <button type="button" class="ghost" id="rgo" hidden>Fabriquer la version relief</button>
+      <button type="button" class="ghost sm" id="gstop">Arrêter</button>
+    </div>
+    <p class="gnote" id="gnote" role="status"></p>
+    <p class="lbl">Style de la vidéo</p>
+    <div class="chips" id="gstyle" role="group" aria-label="Style de la vidéo"></div>
+    <p class="lbl">Voix</p>
+    <div class="chips" id="gvoix" role="group" aria-label="Filtre de voix"></div>
+    <div class="ctl">
+      <button type="button" class="ghost" id="gecoute">Écouter la voix</button>
+      <button type="button" class="big" id="ggo">Générer cette vidéo</button>
     </div>
     <label class="lbl" for="cap">Légende</label>
     <textarea id="cap" rows="3"></textarea>

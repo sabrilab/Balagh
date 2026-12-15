@@ -185,6 +185,17 @@ dialog form{display:flex;flex-direction:column;gap:14px}
 dialog form h3{margin:6px 0 -6px}
 dialog p{margin:0;color:var(--sub)}
 
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{position:relative;min-height:42px;padding:0 15px;border-radius:999px;font-size:14.5px;color:var(--ink);background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1);transition:background .2s,color .2s,transform .15s}
+.chip:active{transform:scale(.96)}
+.chip[aria-pressed=true]{background:linear-gradient(180deg,var(--gold2),var(--gold));color:#1B1408;font-weight:600;box-shadow:none}
+.chip.has::after{content:"";position:absolute;top:6px;right:8px;width:7px;height:7px;border-radius:50%;background:#7CD992;box-shadow:0 0 6px #7CD992}
+.chip:disabled{opacity:.45}
+.sheet.gen{top:auto}
+.sheet.gen>:not(#rbox){display:none}
+.sheet.gen .relief{color:var(--ink);background:rgba(0,0,0,.28)}
+.gnote{margin:0;font-size:14px;line-height:1.4;color:var(--sub)}
+.ghost.sm{min-height:44px;font-size:14.5px}
 .relief{display:grid;gap:10px;padding:14px;border-radius:20px;background:rgba(255,255,255,.04);box-shadow:inset 0 0 0 1px rgba(255,255,255,.07);color:var(--sub);font-size:15px;line-height:1.45}
 .relief p{margin:0}
 .relief .bar{height:6px;border-radius:3px;background:rgba(243,238,226,.12);overflow:hidden}
