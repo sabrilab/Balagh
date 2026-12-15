@@ -54,7 +54,7 @@
       <button type="button" class="recbtn on" id="stop" aria-label="Terminer"><span></span></button>
       <button type="button" class="pill" id="adv">Verset ›</button>
     </div>
-    <div class="timer"><span class="live"></span><span id="clock">0:00</span></div>
+    <div class="timer"><span class="live"></span><span id="clock">0:00</span><span class="vu" id="vu" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span id="vut" role="status"></span></div>
   </div>
 
   <!-- Après -->
@@ -96,7 +96,8 @@
     <label class="lbl" for="code">Code d'accès</label>
     <input id="code" type="password" autocomplete="current-password" inputmode="text">
     <label class="chk"><input type="checkbox" id="trad" checked> Afficher la traduction française (Hamidullah)</label>
-    <label class="chk" id="trackl"><input type="checkbox" id="track" checked> Suivre ma voix, mot à mot</label>
+    <label class="chk"><input type="checkbox" id="ecoute" checked> Suivre ma voix à l’écoute (rythme et pauses)</label>
+    <label class="chk" id="trackl"><input type="checkbox" id="track"> Recaler avec la reconnaissance vocale (peut couper le micro sur iPad)</label>
     <label class="chk"><input type="checkbox" id="vline" checked> Fil de lumière sous le verset (en vol)</label>
     <p class="hint" id="hint"></p>
     <h3>Mes 30 jours</h3>
