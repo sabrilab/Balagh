@@ -139,3 +139,14 @@ l'amplitude est bornée pour que le virage le plus serré garde un rayon de 16. 
 se tient en avant de la voix et regarde vers l'arrière : le mot lu est devant, les mots
 récités restent en or et s'éloignent derrière lui (ils ne s'effacent plus). Banc
 d'essai : `ALEA=200 MONDE=vallee JUMP=1 node tools/vol-bench.mjs`.
+
+### Suivi de la voix à l'écoute
+
+`src/jour/ecoute.mjs` suit la récitation sans reconnaissance vocale. Le micro
+dit quand la voix porte : on avance dans le texte à une cadence en « temps »
+(brève 1, longue 2, madd 3) et chaque pause recale la position sur une fin de
+verset ou un signe d'arrêt. Plusieurs hypothèses (position, cadence) courent
+en parallèle et chaque pause les départage ; une pause longue pèse pour une fin
+de verset. La cadence apprise est gardée (`jour:cadence`). La reconnaissance
+vocale n'est plus qu'un renfort, décoché par défaut (`jour:reco`).
+`node tools/ecoute-sim.mjs` rejoue des récitations simulées et donne l'écart.

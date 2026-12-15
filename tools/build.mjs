@@ -215,6 +215,12 @@ const flyJs = flyBundle.outputFiles[0].text;
 const flyName = `jour-vol-${hash(flyJs)}.js`;
 await writeFile(join(PUB, 'assets', flyName), flyJs);
 
+// Le suivi par l'écoute, glissé dans la page devant le script principal.
+const ecouteJs = (await esbuild({
+  entryPoints: [join(ROOT, 'src', 'jour', 'ecoute.mjs')],
+  bundle: true, format: 'iife', globalName: '__ECOUTE__', platform: 'browser', minify: true, write: false, legalComments: 'none',
+})).outputFiles[0].text;
+
 const [jourHtml, jourCss, jourJs] = await Promise.all([
   read('src/jour/index.html'), read('src/jour/jour.css'), read('src/jour/jour.js'),
 ]);
@@ -224,7 +230,7 @@ const jourDoc = fill(jourHtml, [
   ['%%DATA_URL%%', `/assets/${dataName}`],
   ['%%RELIEF%%', `/assets/${volName}`],
   ['%%VOL%%', `/assets/${flyName}`],
-  ['/*%%JS%%*/', `window.__BLOB_CLIENT__=${JSON.stringify('/assets/' + blobName)};\n${jourJs.replace(/<\/script/gi, '<\\/script')}`],
+  ['/*%%JS%%*/', `window.__BLOB_CLIENT__=${JSON.stringify('/assets/' + blobName)};\n${ecouteJs}\n${jourJs.replace(/<\/script/gi, '<\\/script')}`],
 ]);
 assertCharset(jourDoc, 'public/jour.html');
 await writeFile(join(PUB, 'jour.html'), jourDoc);

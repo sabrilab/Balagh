@@ -152,6 +152,11 @@ h3{font:500 13px/1.2 'IBM Plex Sans',sans-serif;margin:22px 0 4px;color:var(--su
 
 /* Enregistrer : une goutte rouge en verre, qui respire doucement. */
 
+.vu{display:inline-flex;align-items:center;gap:3px;height:22px;margin-left:10px}
+.vu i{display:block;width:4px;height:4px;border-radius:2px;background:var(--ink);opacity:.45;transition:height .08s linear,opacity .15s}
+.vu.on i{background:var(--gold,#c9a25c);opacity:1}
+.vu.muet i{background:var(--red);opacity:.9}
+#vut{min-width:9.5em;opacity:.9}
 .live{width:14px;height:14px;border-radius:50%;background:var(--red);box-shadow:0 0 12px var(--red);animation:pulse 1.2s infinite}
 @keyframes pulse{50%{opacity:.3}}
 @media(prefers-reduced-motion:reduce){.live{animation:none}.seg::before,.chk input::after{transition:none}}

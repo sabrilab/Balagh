@@ -355,10 +355,10 @@
     const it = items[cur] || {};
     const hiS = it.kind === 'verse' ? it.s : -1, hiA = it.kind === 'verse' ? it.a : -1;
     const hiB = it.kind === 'basmala' ? it.s : -1;
-    const hiK = trackOn && it.kind === 'verse' && heard && heard.s === it.s && heard.a === it.a ? heard.k : -1;
+    const hiK = (trackOn || ecoute) && it.kind === 'verse' && heard && heard.s === it.s && heard.a === it.a ? heard.k : -1;
     const hiN = it.kind === 'verse' ? versesOf(it.s).ar[it.a - 1].split(' ').filter((w) => !PAUSE_ONLY.test(w)).length : 0;
     const { name, size, lines, special } = sheet;
-    const sweep = Boolean(sr && target);
+    const sweep = Boolean((sr && target) || (ecoute && ecoute.commence));
     const hiNs = {};
     if (sweep) for (const e of expected) if (e.a) hiNs[e.s + ':' + e.a] = e.k + 1;
     const top = 400, bottom = 1590, X1 = W - 70, BOXW = 940;
@@ -583,13 +583,29 @@
   // Lueur ambiante de l'interface : la vidéo réduite à 27×48 pixels, 6 fois par seconde.
   const amb = document.getElementById('amb'), ambG = amb && amb.getContext('2d');
   let ambAt = 0;
+  // Repère du micro : cinq barres qui bougent avec la voix, et ce que j'en déduis.
+  const vuEl = document.getElementById('vu'), vutEl = document.getElementById('vut'), vuBars = vuEl ? [...vuEl.children] : [];
+  let silentFor = 0, vuAt = 0, vuTxt = '';
+  function meterUI(now) {
+    if (!vuEl || mode !== 'rec' || now - vuAt < 50) return;
+    const dt = (now - vuAt) / 1000; vuAt = now;
+    silentFor = level < 0.0015 ? silentFor + dt : 0;
+    const muet = silentFor > 2.5, on = ecoute ? ecoute.voix : level > 0.03;
+    vuEl.classList.toggle('on', on && !muet); vuEl.classList.toggle('muet', muet);
+    const K = [0.55, 0.85, 1, 0.8, 0.5];
+    vuBars.forEach((b, i) => { b.style.height = `${Math.round(4 + Math.min(1, level * 3.2) * 18 * K[i] * (0.75 + 0.25 * Math.sin(now / 90 + i * 1.7)))}px`; });
+    const t = muet ? 'Micro muet' : !ecoute ? (on ? 'Micro actif' : 'Silence') : !ecoute.commence ? 'J’écoute, commence' : on ? 'Je t’entends' : 'Pause';
+    if (t !== vuTxt) { vuTxt = t; vutEl.textContent = t; }
+  }
   function loop(now) {
+    meterUI(now);
+    if (window.__suiviTest) window.__suiviTest.push([now, cursor, ecoute ? (ecoute.voix ? 1 : 0) : -1, ecoute ? ecoute.cadence : 0, mode]);
     if (ambG && now - ambAt > 160) { ambAt = now; ambG.drawImage(cv, 0, 0, amb.width, amb.height); }
     if (replay) replayFrame(now);
     else {
       stepCursor(now); draw(now);
       // Chronologie de l'enregistrement : rejouée ensuite pour la version relief.
-      if (rec && mode === 'rec') timeline.push([(now - recStart) / 1000, cur, cursor, sr && target ? 1 : 0]);
+      if (rec && mode === 'rec') timeline.push([(now - recStart) / 1000, cur, cursor, (sr && target) || (ecoute && ecoute.commence) ? 1 : 0]);
     }
     requestAnimationFrame(loop);
   }
@@ -599,7 +615,7 @@
     const it = items[cur];
     if (!it || !expected.length) return;
     const j = expected.findIndex((e) => (it.kind === 'basmala' ? e.a === 0 && e.s === it.s : e.s === it.s && e.a === it.a));
-    if (j >= 0) { pos = j; target = j; cursor = j; heardAt = performance.now(); showVerseOf.s = it.s; showVerseOf.a = it.kind === 'basmala' ? 0 : it.a; }
+    if (j >= 0) { if (ecoute) ecoute.seek(j, true); pos = j; target = j; cursor = j; heardAt = performance.now(); showVerseOf.s = it.s; showVerseOf.a = it.kind === 'basmala' ? 0 : it.a; }
   }
 
   /* ------------------------------------------------ Suivi de la voix */
@@ -610,7 +626,9 @@
      déplacer le surlignage. Le toucher reste toujours possible. */
 
   const PAUSE_ONLY = /^[ۖ-ۜ۞۩]+$/;
-  let trackOn = store.get('track', true);
+  let trackOn = store.get('reco', false);     // reconnaissance vocale : en renfort seulement
+  let ecouteOn = store.get('ecoute', true);   // suivi par l'écoute du micro
+  let ecoute = null;
   let heard = null;             // { s, a, k } : mot reconnu en dernier
   let expected = [];            // mots attendus de la page, dans l'ordre
   let pos = 0;                  // index du prochain mot attendu (confirmé)
@@ -624,6 +642,17 @@
 
   function stepCursor(now) {
     const dt = Math.min(0.1, (now - (lastT || now)) / 1000); lastT = now;
+    if (mode === 'rec' && ecoute) {
+      // Suivi par l'écoute : la voix fait avancer, les pauses recalent.
+      // Par petits pas de temps réel, pour ne pas dépendre de la fluidité de l'image.
+      let reste = Math.min(1, (now - (ecoute.at || now)) / 1000); ecoute.at = now;
+      while (reste > 1e-4) { const d = Math.min(0.03, reste); cursor = ecoute.step(d, level); reste -= d; }
+      if (ecoute.commence) {
+        const e = expected[Math.min(expected.length - 1, Math.floor(cursor))];
+        if (e) { heard = { s: e.s, a: e.a, k: e.k }; showVerseOf(e); }
+      }
+      return;
+    }
     if (mode === 'rec' && recMode === 'vol' && expected.length && (!sr || now - heardAt > 2500)) {
       // En vol, sans reconnaissance vocale (coupée, absente, ou muette depuis
       // un moment), le vol avance au rythme de la voix : il glisse tant que
@@ -666,10 +695,16 @@
   function expectedList() {
     const out = [];
     for (const it of items) {
-      if (it.kind === 'basmala') Q.basmala.ar.split(' ').forEach((w) => out.push({ s: it.s, a: 0, k: -1, n: norm(w) }));
+      if (it.kind === 'basmala') Q.basmala.ar.split(' ').forEach((w, i, l) => out.push({ s: it.s, a: 0, k: -1, n: norm(w), raw: w, fin: i === l.length - 1 ? 2 : 0 }));
       if (it.kind === 'verse') {
-        versesOf(it.s).ar[it.a - 1].split(' ').filter((w) => w && !PAUSE_ONLY.test(w))
-          .forEach((w, k) => out.push({ s: it.s, a: it.a, k, n: norm(w) }));
+        let k = 0, first = out.length;
+        for (const w of versesOf(it.s).ar[it.a - 1].split(' ')) {
+          if (!w) continue;
+          // Un signe d'arrêt isolé marque le mot qui le précède.
+          if (PAUSE_ONLY.test(w)) { if (out.length > first) out[out.length - 1].fin = 1; continue; }
+          out.push({ s: it.s, a: it.a, k: k++, n: norm(w), raw: w, fin: 0 });
+        }
+        if (out.length > first) out[out.length - 1].fin = 2;
       }
     }
     return out;
@@ -714,6 +749,8 @@
       const dt = (now - heardAt) / 1000;
       if (target > 0 && dt > 0.05 && dt < 8) pace = Math.min(3, Math.max(0.4, pace * 0.7 + ((p - target) / dt) * 0.3));
       target = p; heardAt = now;
+      // La reconnaissance recale l'écoute quand elle s'en écarte de plus de deux mots.
+      if (ecoute && Math.abs(ecoute.position - p) > 2 && Math.abs(ecoute.position - p) < 14) ecoute.seek(p, false);
     }
     showVerseOf(e);
   }
@@ -923,9 +960,9 @@
       const lost = !t || t.readyState === 'ended' || mutedFor >= 2 || deadFor >= 5;
       if (lost && sr) {
         stopTracking();
-        trackOn = false; store.set('track', false); $('track').checked = false;
-        $('vpos').textContent = 'Le suivi de la voix coupait le micro : il est arrêté, le son passe avant. '
-          + (mode2 === 'vol' ? 'Le vol suit le rythme de ta voix.' : 'Touche l’écran à chaque fin de verset.');
+        trackOn = false; store.set('reco', false); $('track').checked = false;
+        $('vpos').textContent = 'La reconnaissance vocale coupait le micro : elle est arrêtée, le son passe avant. '
+          + (ecoute ? 'Je continue à suivre ta voix à l’écoute.' : mode2 === 'vol' ? 'Le vol suit le rythme de ta voix.' : 'Touche l’écran à chaque fin de verset.');
         healedAt = 0;
       }
       if (lost) heal();
@@ -938,7 +975,8 @@
       let s = 0; for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i];
       if (s > 0) heardSound = true;
       frames++;
-      level = level * 0.85 + Math.min(1, Math.sqrt(s / buf.length) * 4) * 0.15;
+      const tm = performance.now(), k = Math.exp(-Math.min(0.5, (tm - (meter.at || tm - 16)) / 1000) / 0.1); meter.at = tm;
+      level = level * k + Math.min(1, Math.sqrt(s / buf.length) * 4) * (1 - k);
       requestAnimationFrame(meter);
     };
     meter();
@@ -957,7 +995,9 @@
     try { wake = await navigator.wakeLock.request('screen'); } catch (e) { wake = null; }
 
     setPage(page);
-    $('vpos').textContent = tracking ? 'Suivi de la voix actif : récite, la page suit.' : pageLike() ? 'Touche l’écran à la fin de chaque verset pour le surligner' : 'Couverture : touche pour commencer le premier verset';
+    ecoute = ecouteOn && expected.length ? window.__ECOUTE__.createEcoute(expected, store.get('cadence', 0)) : null;
+    silentFor = 0;
+    $('vpos').textContent = ecoute ? 'Récite : je suis ta voix. « Verset › » me recale si je m’égare.' : tracking ? 'Suivi de la voix actif : récite, la page suit.' : pageLike() ? 'Touche l’écran à la fin de chaque verset pour le surligner' : 'Couverture : touche pour commencer le premier verset';
     t0 = Date.now();
     clockTimer = setInterval(() => {
       const s = Math.floor((Date.now() - t0) / 1000);
@@ -974,6 +1014,8 @@
     rCtx = newCtx();
     clearInterval(clockTimer);
     stopTracking();
+    if (ecoute && ecoute.appris >= 3) store.set('cadence', Math.round(ecoute.cadence * 100) / 100);
+    ecoute = null;
     const done = new Promise((res) => { rec.onstop = res; });
     rec.stop();
     await done;
@@ -1236,7 +1278,7 @@
   function openDlg() {
     $('code').value = store.get('code', '');
     $('trad').checked = showFr;
-    $('track').checked = trackOn;
+    $('track').checked = trackOn; $('ecoute').checked = ecouteOn;
     fetch('/api/jour/envoyer').then((r) => r.json()).then((j) => {
       $('cfg').textContent = j.configured
         ? `Metricool est relié. Réseaux : ${j.networks.join(', ')}.`
@@ -1262,10 +1304,12 @@
   $('rgo').addEventListener('click', () => { rCtx = newCtx(); makeRelief(); });
   $('opts').addEventListener('click', openDlg);
   $('track').checked = trackOn;
-  $('track').addEventListener('change', () => { trackOn = $('track').checked; store.set('track', trackOn); });
+  $('track').addEventListener('change', () => { trackOn = $('track').checked; store.set('reco', trackOn); });
+  $('ecoute').checked = ecouteOn;
+  $('ecoute').addEventListener('change', () => { ecouteOn = $('ecoute').checked; store.set('ecoute', ecouteOn); });
   if (!(window.SpeechRecognition || window.webkitSpeechRecognition)) {
     $('track').disabled = true; $('track').checked = false; trackOn = false;
-    $('trackl').lastChild.textContent = ' Suivi de la voix indisponible sur ce navigateur';
+    $('trackl').lastChild.textContent = ' Reconnaissance vocale indisponible sur ce navigateur';
   }
   $('styles').addEventListener('click', () => {
     renderLib(); $('lib').showModal();
