@@ -150,3 +150,13 @@ en parallèle et chaque pause les départage ; une pause longue pèse pour une f
 de verset. La cadence apprise est gardée (`jour:cadence`). La reconnaissance
 vocale n'est plus qu'un renfort, décoché par défaut (`jour:reco`).
 `node tools/ecoute-sim.mjs` rejoue des récitations simulées et donne l'écart.
+
+### Atelier après l'enregistrement
+
+La récitation enregistrée (le son et sa chronologie `timeline`) est la base
+fixe. Sur l'écran « Après », on choisit un style (page ou un des mondes) et un
+filtre de voix (`REGL` : Clarté, Chaleur, Studio, Mosquée), on écoute douze
+secondes du filtre, puis `generate()` rejoue la récitation en temps réel dans
+le style choisi et l'enregistre. Chaque combinaison générée est gardée dans
+`gens` pour comparer ; l'original reste toujours disponible. La version
+« relief » n'est plus proposée.
