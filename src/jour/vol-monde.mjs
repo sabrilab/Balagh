@@ -121,7 +121,7 @@ export const MONDES = {
     ciel: { zen: hex(0x03081a), hor: hex(0x15305a), bas: hex(0x0b1830), sun: dir(0.36, 0.3, -0.88), sunCol: hex(0xdfe9ff), glow: 0.3, cirrus: 0.0, etoiles: 1, aurore: 1, lune: 1 },
     brume: [0.0036, 0.03],
     sol: { a: hex(0xb9c9ea), b: hex(0xf4f8ff), ombre: hex(0x1a2c5c), neige: -99, nuit: 1 },
-    mots: { color: 0xeaf1fb, sheen: 0xcfe3ff, rough: 0.4, fog: 0x122445 },
+    mots: { color: 0x1f3a66, sheen: 0xa9c8ff, rough: 0.4, fog: 0x122445 },
     lum: { key: 0xcfe0ff, keyI: 2.3, rim: 0x6dffb9, rimI: 1.3, sky: 0x5a7fc4, ground: 0x27406e, hemiI: 0.8, env: 0.6 },
     fil: ['#D9F7FF', '#F2C77A'], grain: [220, 240, 255], flocons: 1,
   },
