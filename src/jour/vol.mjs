@@ -91,11 +91,11 @@ export function hasard(alea, TOTAL, plat) {
     return (s) => { let x = 0; for (let k = 0; k < 3; k++) x += (A0 / PHI ** (3 * k)) * Math.sin(TAU * s * PHI ** k / l0 + ph[k]); return x; };
   };
   const X = onde(0.55 + r() * 0.45), Yw = plat ? () => 0 : onde((0.3 + r() * 0.3) / PHI);
-  const side = 4.3 + r() * 0.9, haut = side / PHI ** 3 * (0.8 + r() * 0.7), avant = side * (1.05 + r() * 0.25);
+  const side = 4.3 + r() * 0.9, haut = side / PHI ** 3 * (0.8 + r() * 0.7), avant = side * (0.55 + r() * 0.2);   // caméra presque de face : on lit d'abord
   return {
     up: 'Y', couloir: 1, alea: 1, worldUp: 0.5,
     F: (t) => [X(t * TOTAL), Yw(t * TOTAL), -t * TOTAL],
-    o: [avant, haut, side], ahead: -side * (1.2 + r() * 0.3),
+    o: [avant, haut, side], ahead: -side * (0.3 + r() * 0.12),
   };
 }
 
@@ -432,7 +432,7 @@ export function createVol(tex) {
     if (pr[2] > 0.1) {
       let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
       const ciK = si;
-      for (let i = Math.max(0, ciK - (v.alea ? 3 : 1)); i <= Math.min(N - 1, ciK + (v.alea ? 1 : 2)); i++) {
+      for (let i = Math.max(0, ciK - 1); i <= Math.min(N - 1, ciK + (v.alea ? 1 : 2)); i++) {
         const w = W0[i];
         if (w.wi > cursor + AHEAD - 1.5) continue;    // pas encore apparu
         const F2 = frame(v, path, w.c);
@@ -452,8 +452,8 @@ export function createVol(tex) {
         want[1] = Math.max(SY + SH * 0.14 - y0, Math.min(SY + SH * 0.8 - y1, want[1]));
         const fill = Math.max(span / (SW - 2 * M), (y1 - y0) / (SH * 0.62));
         // Le groupe occupe ~80 % de la largeur utile : ni coupé, ni minuscule.
-        const goal = Math.max(0.8, Math.min(1.8, S.zoom * Math.max(0.9, Math.min(1.15, fill / 0.8))));
-        S.zoom += (goal - S.zoom) * Math.min(1, dt * 1.2);
+        const goal = Math.max(0.8, Math.min(v.alea ? 2.8 : 1.8, S.zoom * Math.max(0.85, Math.min(1.25, fill / 0.8))));
+        S.zoom += (goal - S.zoom) * Math.min(1, dt * 1.6);
       }
       S.off[0] += (want[0] - S.off[0]) * Math.min(1, dt * 2.6);
       S.off[1] += (want[1] - S.off[1]) * Math.min(1, dt * 2.6);
@@ -485,7 +485,8 @@ export function createVol(tex) {
     const fovY = 2 * Math.atan(H / 2 / f) * 180 / Math.PI;
     const u = SH / 960;
     if (land) {
-      if (GL) g.drawImage(GL.monde.render({ W, H, cam: S.cam, fovY, t, shift: [ox, oy] }), 0, 0);
+      // Fond noir d'abord : les bords adoucis des arbres ne laissent pas transparaître l'image d'avant.
+      if (GL) { g.fillStyle = '#000'; g.fillRect(0, 0, W, H); g.drawImage(GL.monde.render({ W, H, cam: S.cam, fovY, t, shift: [ox, oy] }), 0, 0); }
       else {
         const c = land.M.ciel, rgb = (q) => `rgb(${q.map((x) => Math.round(x * 255)).join(',')})`;
         const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, rgb(c.zen)); gr.addColorStop(0.6, rgb(c.hor)); gr.addColorStop(1, rgb(c.bas));
@@ -590,7 +591,7 @@ export function createVol(tex) {
         const inside = Math.min(x - bx - m, bx + bw - m - x, y - SY - SH * 0.1, SY + SH * 0.86 - y);
         edge = Math.min(edge, q[2] < 0.35 ? 0 : smooth(inside / (SW * 0.06)));
       }
-      if ((i >= ci - (v.alea ? 4 : 0) && i <= ci + (v.alea ? 1 : 2)) || (i >= si && i <= si + 1)) edge = Math.max(edge, 0.85);   // le mot lu et les suivants ne s'éteignent jamais
+      if (v.alea ? (i >= ci - 1 && i <= ci + 1) || i === si : (i >= ci && i <= ci + 2) || (i >= si && i <= si + 1)) edge = Math.max(edge, 0.85);   // le mot lu et les suivants ne s'éteignent jamais
       if (edge <= 0.001) continue;
       list.push({ i, z: p0[2], O, F2, reveal, d, edge });
     }
@@ -599,12 +600,20 @@ export function createVol(tex) {
       let made = 0;
       for (let i = ci; i <= Math.min(N - 1, ci + AHEAD + 10) && made < 1; i++) if (!GL.built(i)) { GL.build(i); made++; }
       for (let i = ci - 1; i >= Math.max(0, ci - 70) && made < 1; i--) if (!GL.built(i)) { GL.build(i); made++; }
+      // Puis toute la suite de la page, d'avance : aucun mot n'apparaît d'un coup parce que son volume arrive en retard.
+      for (let i = ci + AHEAD + 11; i <= Math.min(N - 1, ci + 80) && made < 1; i++) if (!GL.built(i)) { GL.build(i); made++; }
       for (let i = 0; i < ci - BEHIND; i++) GL.drop(i);
-      const ws = new Array(N);
+      const ws = new Array(N), cutNow = S.cut != null && now - S.cut < 80;
       for (const it of list) {
         const w = W0[it.i], F2 = it.F2;
-        const alpha = it.edge * (it.d >= 1 ? Math.max(0.7, 1 - Math.max(0, sc - w.c - 30) / 60) : it.d > 0 ? 1 : Math.min(1, it.reveal * 1.1));
-        ws[it.i] = { O: it.O, T: F2.T, U: F2.U, B: F2.B, reveal: it.reveal, d: it.d, alpha, visible: true };
+        const but = it.edge * (it.d >= 1 ? Math.max(0.7, 1 - Math.max(0, sc - w.c - 30) / 60) : it.d > 0 ? 1 : Math.min(1, it.reveal * 1.1));
+        // L'opacité de chaque mot glisse vers sa valeur : jamais de mot qui clignote
+        // ou surgit, même si son volume vient d'être fabriqué ou s'il frôle le bord.
+        if (!GL.built(it.i)) { w.al = 0; continue; }
+        w.al = w.al == null || w.alT !== S ? (cutNow ? but : 0) : w.al + (but - w.al) * (1 - Math.exp(-dt / 0.2));
+        w.alT = S;
+        if (w.al < 0.004) continue;
+        ws[it.i] = { O: it.O, T: F2.T, U: F2.U, B: F2.B, reveal: it.reveal, d: it.d, alpha: w.al, visible: true };
       }
       const focus = add(at(path, sRead), mul(fr.B, 0.9));
       g.globalAlpha = 1;

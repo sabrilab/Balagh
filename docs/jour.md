@@ -160,3 +160,10 @@ secondes du filtre, puis `generate()` rejoue la récitation en temps réel dans
 le style choisi et l'enregistre. Chaque combinaison générée est gardée dans
 `gens` pour comparer ; l'original reste toujours disponible. La version
 « relief » n'est plus proposée.
+
+### Passe de réalisme (décembre)
+
+- Caméra de la trajectoire au hasard presque de face (`avant` ≈ 0,55 à 0,75 × `side`) : on lit d'abord. Le cadrage garde entiers le mot d'avant, le mot lu et le suivant, et recule (zoom jusqu'à 2,8) si le groupe est large.
+- L'opacité de chaque mot est lissée dans le temps (`w.al`) et un mot n'apparaît qu'une fois son volume fabriqué ; les volumes de toute la suite sont fabriqués d'avance.
+- Sapins : panneaux face caméra, silhouette et ombrage peints par le shader (`ARBRE_V`, `ARBRE`), bords adoucis par `alphaToCoverage`. Le paysage est composé sur fond noir pour que ces bords ne laissent rien transparaître.
+- Prairie, roche et sol de forêt : détail à plusieurs échelles ; maillage du relief à 201 colonnes.

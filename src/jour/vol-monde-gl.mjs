@@ -89,8 +89,11 @@ void main(){
     alb = mix(uA, uB, clamp(.2 + .6 * vn(p * .018) + .25 * N.y, 0., 1.)) * (1. + .1 * cos(a) * near);
   } else if (uKind == 1) {     // vallée : prairie, roche, forêt sombre, neige en altitude
     float slope = 1. - N.y, n = fbm(p * .11);
-    N = normalize(N + (vec3(vn(p * .9), 0., vn(p * .9 + 7.)) - .5) * .5 * near);
-    alb = mix(uA * (.8 + .4 * vn(p * .6)), uB * (.6 + .6 * vn(p * .35)), smoothstep(.3, .6, slope));
+    N = normalize(N + (vec3(vn(p * .9), 0., vn(p * .9 + 7.)) - .5) * .3 * near + (vec3(vn(p * 5.), 0., vn(p * 5. + 3.)) - .5) * .28 * near);
+    // Prairie : deux verts qui se mêlent en grandes nappes, grain d'herbe fin de près ; roche striée sur les pentes.
+    vec3 herbe = mix(uA * vec3(.82, .95, .8), uA * vec3(1.18, 1.1, .8), fbm(p * .045 + 2.)) * (.86 + .14 * fbm(p * .45) + .16 * (vn(p * 3.3) - .5) + .14 * (vn(p * 12.) - .5) * near);
+    vec3 roche = uB * (.62 + .3 * fbm(vec2(p.x * .3, h * .9 + p.y * .12)) + .2 * vn(p * 2.6) + .12 * (vn(p * 9.) - .5) * near);
+    alb = mix(herbe, roche, smoothstep(.3, .6, slope));
     float wood = smoothstep(.42, .6, fbm(p * .3 + 4.)) * smoothstep(3., 9., h) * (1. - smoothstep(26., 48., h)) * (1. - smoothstep(.55, .85, slope));
     alb = mix(alb, vec3(.06, .13, .08) * (.7 + .6 * vn(p * 1.7)), wood);
     alb = mix(alb, vec3(.62, .58, .5) * (.75 + .5 * vn(p * 2.3)), (1. - smoothstep(4.6, 7.5, vD)));
@@ -100,7 +103,8 @@ void main(){
     N = normalize(N + (vec3(vn(p * .5), .0, vn(p * .5 + 9.)) - .5) * .7);
     alb = mix(uA, uB, n); wrap = 1.;
   } else if (uKind == 3) {     // sol de forêt : mousse et aiguilles
-    alb = mix(uA, uB, fbm(p * .3)) * (.7 + .5 * vn(p * 2.));
+    N = normalize(N + (vec3(vn(p * 4.), 0., vn(p * 4. + 3.)) - .5) * .3 * near);
+    alb = mix(uA, uB, fbm(p * .12)) * (.84 + .14 * fbm(p * .6) + .14 * (vn(p * 3.7) - .5) + .14 * (vn(p * 13.) - .5) * near);
   } else {                     // neige : bleutée dans l'ombre, paillettes
     float n = fbm(p * .08);
     N = normalize(N + (vec3(vn(p * 1.3), 0., vn(p * 1.3 + 5.)) - .5) * .25 * near);
@@ -138,17 +142,39 @@ void main(){
   ${END}
 }`;
 
-const ARBRE = /* glsl */`
-varying vec3 vW; varying vec3 vN; varying float vL;
+// Un sapin : une silhouette peinte par le shader sur un panneau qui fait face à
+// la caméra. Pas de facettes : des étages de branches au bord irrégulier, le
+// côté du soleil plus clair, le cœur et le dessous des étages dans l'ombre.
+const ARBRE_V = /* glsl */`
+varying vec3 vW; varying vec2 vUv; varying float vSeed;
 void main(){
-  vec3 N = normalize(vN);
-  float k = clamp(vL, 0., 1.);
-  vec3 alb = mix(vec3(.012, .03, .028), vec3(.05, .11, .065), k) * (.75 + .5 * vn(vW.xz * .7));
-  alb *= .75 + .5 * fract(vL * 5. - .1);        // étages de branches : plus clair au bord de chaque étage
-  if (vL < .1) alb = vec3(.07, .05, .035);
-  float diff = clamp(dot(N, uSun) * .6 + .4, 0., 1.);
-  vec3 col = alb * (uSunCol * diff * 1.3 + mix(uZen, uHor, .5) * .4);
-  gl_FragColor = vec4(haze(col, vW), 1.);
+  mat4 m = modelMatrix * instanceMatrix;
+  vec3 c = m[3].xyz; float sy = length(m[1].xyz), sx = length(m[0].xyz);
+  vec3 toCam = cameraPosition - c; vec3 right = normalize(vec3(toCam.z, 0., -toCam.x));
+  vec3 w = c + right * position.x * sx * .66 + vec3(0., 1., 0.) * position.y * sy;
+  vW = w; vUv = vec2(position.x + .5, position.y); vSeed = fract(c.x * .37 + c.z * .113);
+  gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.);
+}`;
+const ARBRE = /* glsl */`
+varying vec3 vW; varying vec2 vUv; varying float vSeed;
+void main(){
+  float y = vUv.y, x = (vUv.x - .5) * 2., ax = abs(x);
+  float lay = 6. + floor(vSeed * 5.), saw = fract(y * lay + vSeed * 3.);
+  float n = vn(vec2(x * 7. + vSeed * 31., y * 46.)), n2 = vn(vec2(x * 23. - vSeed * 9., y * 120.));
+  float w = pow(max(1. - y, 0.), .82) * (.5 + .5 * (1. - saw) * (1. - saw)) * .96;
+  w += ((n - .5) * .22 + (n2 - .5) * .1) * (1. - y * .6);
+  float a = smoothstep(w + .035, w - .035, ax) * smoothstep(.05, .09, y);
+  float trunk = (1. - smoothstep(.035, .06, ax)) * (1. - smoothstep(.1, .13, y));
+  a = max(a, trunk);
+  if (a < .04) discard;
+  vec3 camR = normalize(vec3(cameraPosition.z - vW.z, 0., -(cameraPosition.x - vW.x)));
+  float side = dot(camR, uSun) * x, core = 1. - clamp(ax / max(w, .05), 0., 1.);
+  float lit = clamp(.3 + .55 * side + .45 * (1. - saw) - .3 * core + (n - .5) * .7 + (n2 - .5) * .35 + .2 * y, 0., 1.);
+  vec3 alb = mix(vec3(.014, .034, .028), vec3(.07, .135, .062), lit) * (.8 + .45 * vSeed);
+  alb = mix(alb, vec3(.065, .048, .034), step(a - trunk, .02) * trunk);
+  float diff = clamp(.5 + .5 * side + .2 * y, 0., 1.);
+  vec3 col = alb * (uSunCol * diff * 1.45 + mix(uZen, uHor, .5) * .45);
+  gl_FragColor = vec4(haze(col, vW), a);
   ${END}
 }`;
 
@@ -175,21 +201,17 @@ export function createMondeGL(renderer) {
     fragmentShader: SKY + CIEL,
   }));
   sky.renderOrder = -10; sky.frustumCulled = false; sky.scale.setScalar(3000);
-  const solMat = mat(SOL), eauMat = mat(EAU), arbreMat = mat(ARBRE);
+  const solMat = mat(SOL), eauMat = mat(EAU);
+  const arbreMat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: ARBRE_V, fragmentShader: SKY + ARBRE, alphaToCoverage: true, side: THREE.DoubleSide });
   const eauGeo = new THREE.PlaneGeometry(1, 1, 1, 1); eauGeo.rotateX(-Math.PI / 2);
   eauGeo.setAttribute('aD', new THREE.BufferAttribute(new Float32Array(4), 1));
   const eau = new THREE.Mesh(eauGeo, eauMat); eau.scale.setScalar(9000); eau.frustumCulled = false;
   scene.add(sky, eau);
   let sol = null, arbres = null, cle = '';
 
-  // Un sapin : trois cônes empilés et un tronc, hauteur 1 (mise à l'échelle par arbre).
+  // Un sapin : un panneau de hauteur 1, pied à l'origine (la silhouette vient du shader).
   const fir = (() => {
-    const parts = [];
-    const cone = (r, h, y) => { const g = new THREE.ConeGeometry(r, h, 9, 1); g.translate(0, y + h / 2, 0); parts.push(g); };
-    const tr = new THREE.CylinderGeometry(0.035, 0.05, 0.16, 5); tr.translate(0, 0.07, 0); parts.push(tr);
-    cone(0.2, 0.3, 0.1); cone(0.17, 0.28, 0.27); cone(0.135, 0.26, 0.43); cone(0.1, 0.24, 0.58); cone(0.06, 0.22, 0.77);
-    const g = mergeGeometries(parts);
-    g.setAttribute('aD', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count), 1));
+    const g = new THREE.PlaneGeometry(1, 1); g.translate(0, 0.5, 0);
     return g;
   })();
 
@@ -213,7 +235,7 @@ export function createMondeGL(renderer) {
       U.uKind.value = { dunes: 0, vallee: 1, nuages: 2, foret: 3, neige: 4 }[M.relief];
       // Grille : des rangs tous les 2,5 le long de z (au-delà des deux bouts du
       // fil, pour l'horizon), des colonnes serrées près du fil et larges au loin.
-      const NC = 151, cols = [];
+      const NC = 201, cols = [];
       for (let j = 0; j < NC; j++) { const u = (j / (NC - 1)) * 2 - 1; cols.push(Math.sign(u) * (Math.abs(u) * 60 + Math.pow(Math.abs(u), 3) * 330)); }
       const zA = T.z0 + 140, zB = T.z1 - 760, step = 2.5, NR = Math.ceil((zA - zB) / step) + 1;
       const pos = new Float32Array(NR * NC * 3), aD = new Float32Array(NR * NC), idx = new Uint32Array((NR - 1) * (NC - 1) * 6);
